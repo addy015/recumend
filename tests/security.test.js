@@ -24,6 +24,9 @@ assert.equal(getSafeExternalLink('http://example.com/item'), 'http://example.com
 assert.equal(getSafeExternalLink('camsim.damoat.com'), 'https://camsim.damoat.com')
 assert.equal(getSafeExternalLink('youtube.com/@veritasium'), 'https://youtube.com/@veritasium')
 assert.equal(getSafeExternalLink('www.google.com/search?q=test'), 'https://www.google.com/search?q=test')
+assert.equal(getSafeExternalLink('youtu.be/dQw4w9WgXcQ'), 'https://youtu.be/dQw4w9WgXcQ')
+assert.equal(getSafeExternalLink('App v2.1'), null, 'Version text with spaces/dot must not become a link')
+assert.equal(getSafeExternalLink('v2.1'), null, 'Numeric dot text must not become a link')
 console.log('  ✅ Passed: All malicious schemes blocked, valid http/https allowed.\n')
 
 // ---------------------------------------------------------

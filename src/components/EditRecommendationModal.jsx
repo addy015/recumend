@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { X, Save } from 'lucide-react'
 import { useItems } from '../context/ItemContext'
 import { CATEGORIES } from '../constants/categories'
+import { getSafeExternalLink } from '../lib/avatar'
 
 // Modal dialog allowing the creator of a recommendation to edit title, category, and notes
 export default function EditRecommendationModal({ item, isOpen, onClose }) {
@@ -89,6 +90,10 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
       setStatus({ type: 'error', msg: 'Please enter a custom category label' })
       return
     }
+    if (category === 'yt' && extra.trim() && !getSafeExternalLink(extra)) {
+      setStatus({ type: 'error', msg: 'Please enter a valid channel or video URL (e.g. youtube.com/@...)' })
+      return
+    }
 
     setSubmitting(true)
     setStatus({ type: 'loading', msg: 'Updating recommendation globally...' })
@@ -106,10 +111,20 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
 
     if (extra.trim()) {
       const val = extra.trim()
-      if (category === 'yt' || (category === 'app' && (val.includes('.') || /^https?:\/\//i.test(val)))) {
-        metadata.channel_link = /^https?:\/\//i.test(val) ? val : `https://${val}`
+      const safeUrl = getSafeExternalLink(val)
+      if (category === 'yt') {
+        if (safeUrl) metadata.channel_link = safeUrl
         delete metadata.author
         delete metadata.platform
+      } else if (category === 'app') {
+        if (safeUrl) {
+          metadata.channel_link = safeUrl
+          delete metadata.platform
+        } else {
+          metadata.platform = val
+          delete metadata.channel_link
+        }
+        delete metadata.author
       } else if (category === 'book') {
         metadata.author = val
         delete metadata.channel_link
@@ -242,9 +257,9 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
           <div>
             <label htmlFor="edit-rec-extra" className="block text-xs font-semibold text-zinc-300 mb-1.5">
               {category === 'yt'
-                ? 'Channel Link'
+                ? 'Channel / Video Link (optional)'
                 : category === 'book'
-                ? 'Author'
+                ? 'Author (optional)'
                 : category === 'app'
                 ? 'Website / App Link (optional)'
                 : 'Platform / Source (optional)'}

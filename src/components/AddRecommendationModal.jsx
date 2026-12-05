@@ -3,6 +3,7 @@ import { X, Plus, Check, AlertCircle, Lock } from 'lucide-react'
 import { useItems } from '../context/ItemContext'
 import { useAuth } from '../context/AuthContext'
 import { CATEGORIES } from '../constants/categories'
+import { getSafeExternalLink } from '../lib/avatar'
 import {
   findMatchingExistingItems,
   getMatchOwnership,
@@ -123,8 +124,12 @@ export default function AddRecommendationModal({
     }
     if (linkOrExtra.trim()) {
       const val = linkOrExtra.trim()
-      if (category === 'yt' || (category === 'app' && (val.includes('.') || /^https?:\/\//i.test(val)))) {
-        metadata.channel_link = /^https?:\/\//i.test(val) ? val : `https://${val}`
+      const safeUrl = getSafeExternalLink(val)
+      if (category === 'yt') {
+        if (safeUrl) metadata.channel_link = safeUrl
+      } else if (category === 'app') {
+        if (safeUrl) metadata.channel_link = safeUrl
+        else metadata.platform = val
       } else if (category === 'book') {
         metadata.author = val
       } else {
@@ -142,9 +147,16 @@ export default function AddRecommendationModal({
       return
     }
 
-    if (!title.trim()) return
+    if (!title.trim()) {
+      setStatus({ type: 'error', msg: 'Please enter a title' })
+      return
+    }
     if (category === 'other' && !customCategory.trim()) {
       setStatus({ type: 'error', msg: 'Please enter a custom category label' })
+      return
+    }
+    if (category === 'yt' && linkOrExtra.trim() && !getSafeExternalLink(linkOrExtra)) {
+      setStatus({ type: 'error', msg: 'Please enter a valid channel or video URL (e.g. youtube.com/@...)' })
       return
     }
 
@@ -407,6 +419,7 @@ export default function AddRecommendationModal({
                 name="title"
                 type="text"
                 required
+                maxLength={200}
                 autoFocus
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -545,9 +558,9 @@ export default function AddRecommendationModal({
             <div>
               <label htmlFor="add-rec-extra" className="block text-xs font-semibold text-zinc-300 mb-1.5">
                 {category === 'yt'
-                  ? 'Channel Link'
+                  ? 'Channel / Video Link (optional)'
                   : category === 'book'
-                  ? 'Author'
+                  ? 'Author (optional)'
                   : category === 'app'
                   ? 'Website / App Link (optional)'
                   : 'Platform / Source (optional)'}
@@ -574,7 +587,7 @@ export default function AddRecommendationModal({
             {/* User Review / Note */}
             <div>
               <label htmlFor="add-rec-note" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Curator's Note
+                Curator's Note (optional)
               </label>
               <textarea
                 id="add-rec-note"
@@ -582,7 +595,7 @@ export default function AddRecommendationModal({
                 rows={2}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Write whatever you want here bro.."
+                placeholder="Why do you recommend this?"
                 className="w-full bg-[#1A1A1A] border border-white/[0.1] px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 rounded-xl focus:outline-none focus:border-white/30 transition-colors resize-none"
               />
             </div>

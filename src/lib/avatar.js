@@ -27,22 +27,24 @@ export function getAvatarUrl(avatarUrl, name = 'User') {
 export function getSafeExternalLink(url) {
   if (!url || typeof url !== 'string') return null
   const trimmed = url.trim()
-  if (!trimmed) return null
+  if (!trimmed || /\s/.test(trimmed)) return null
 
   // Immediately reject dangerous schemes (XSS protection)
   if (/^(javascript|data|vbscript|file|about|blob):/i.test(trimmed)) return null
 
   // If already starts with valid http or https protocol
-  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed
 
   // Reject anything with another colon/scheme (e.g. ftp:, gopher:, or malicious scheme injection)
   if (trimmed.includes(':')) return null
 
   // If starts with protocol-relative '//'
-  if (/^\/\//.test(trimmed)) return `https:${trimmed}`
+  if (/^\/\/[a-zA-Z0-9][-a-zA-Z0-9]*(\.[a-zA-Z0-9][-a-zA-Z0-9]*)+/i.test(trimmed)) {
+    return `https:${trimmed}`
+  }
 
-  // If it's a domain/host URL (e.g. camsim.damoat.com, youtube.com/@...)
-  if (/^[a-zA-Z0-9][-a-zA-Z0-9]*(\.[a-zA-Z0-9][-a-zA-Z0-9]*)+/i.test(trimmed)) {
+  // If it's a bare domain/host URL (e.g. camsim.damoat.com, youtube.com/@...)
+  if (/^[a-zA-Z0-9][-a-zA-Z0-9]*(\.[a-zA-Z0-9][-a-zA-Z0-9]*)*\.[a-zA-Z]{2,}(?:[/?#].*)?$/i.test(trimmed)) {
     return `https://${trimmed}`
   }
 
