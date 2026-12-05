@@ -223,34 +223,48 @@ function MainContent() {
     setIsShareModalOpen(true)
   }, [user, signInWithGoogle])
 
+  // Keep latest route/tab/toast state in a ref so the native back-button listener stays mounted without re-attaching
+  const backNavStateRef = useRef({ routePage: route.page, activeTab, showToast })
+  useEffect(() => {
+    backNavStateRef.current = { routePage: route.page, activeTab, showToast }
+  }, [route.page, activeTab, showToast])
+
   // Native Android hardware back-button listener
   useEffect(() => {
     return initHardwareBackButton({
-      onBack: () => {
+      onBack: ({ canGoBack } = {}) => {
+        const { routePage, activeTab: currentTab } = backNavStateRef.current
         // If in Leaderboard (feed) and on a subtab ('my-recs' or 'shared'), go back to Leaderboard ('feed')
-        if (route.page === 'feed' && activeTab !== 'feed') {
+        if (routePage === 'feed' && currentTab !== 'feed') {
           setActiveTab('feed')
           navigate('/feed')
           return true
         }
         // If on Leaderboard ('feed'), go back to Landing page ('/')
-        if (route.page === 'feed') {
+        if (routePage === 'feed') {
           navigate('/')
           return true
         }
-        // If on Profile or Privacy view, return to Landing page ('/')
-        if (route.page === 'profile' || route.page === 'privacy') {
-          navigate('/')
+        // If on Profile or Privacy view, return via browser history when available, else Landing ('/')
+        if (routePage === 'profile' || routePage === 'privacy') {
+          if (canGoBack || (typeof window !== 'undefined' && window.history.length > 1)) {
+            window.history.back()
+          } else {
+            navigate('/')
+          }
           return true
         }
-        // If on Landing page ('/'), return false so App.exitApp() minimizes/exits the app
+        // If on Landing page ('/'), return false so double-back exit runs
         return false
       },
       onNavigateHome: () => {
         navigate('/')
+      },
+      onExitPrompt: () => {
+        backNavStateRef.current.showToast({ message: 'Press back again to exit' })
       }
     })
-  }, [route.page, activeTab])
+  }, [])
 
   // Register open modal dismissals with back-button stack (LIFO)
   useEffect(() => {

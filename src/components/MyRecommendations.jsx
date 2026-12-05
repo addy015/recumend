@@ -24,6 +24,7 @@ import { useAuth } from "../context/AuthContext";
 import { useItems } from "../context/ItemContext";
 import { CATEGORIES, getCategoryBadgeClass } from "../constants/categories";
 import { getSafeExternalLink, getAvatarUrl } from "../lib/avatar";
+import { registerBackHandler } from "../lib/backButtonHandler";
 import CategoryFilter from "./CategoryFilter";
 import EditRecommendationModal from "./EditRecommendationModal";
 import ExportRecsModal from "./ExportRecsModal";
@@ -377,6 +378,31 @@ export default function MyRecommendations({
       window.removeEventListener("touchcancel", onWindowTouchCancel);
     };
   }, [handleAutoScroll, stopAutoScroll, getEffectiveList, saveOrder, onToast]);
+
+  // Register open local modals/menus with Android hardware back-button stack (LIFO)
+  useEffect(() => {
+    if (editingItem) return registerBackHandler(() => setEditingItem(null));
+  }, [editingItem]);
+
+  useEffect(() => {
+    if (deleteConfirmItem) {
+      return registerBackHandler(() => {
+        if (!deletingId) setDeleteConfirmItem(null);
+      });
+    }
+  }, [deleteConfirmItem, deletingId]);
+
+  useEffect(() => {
+    if (privacyModalItem) {
+      return registerBackHandler(() => {
+        if (!isTogglingPrivacy) setPrivacyModalItem(null);
+      });
+    }
+  }, [privacyModalItem, isTogglingPrivacy]);
+
+  useEffect(() => {
+    if (activeMenuId) return registerBackHandler(() => setActiveMenuId(null));
+  }, [activeMenuId]);
 
   // Close modals on Escape key
   useEffect(() => {

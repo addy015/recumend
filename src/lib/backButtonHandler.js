@@ -24,18 +24,24 @@ export function registerBackHandler(fn) {
 
 /**
  * Initialize global Android hardware back button listener.
- * Guarded by Capacitor.isNativePlatform().
+ * Guarded by Capacitor.isNativePlatform() — no-op on web browsers.
  *
- * @param {{ onBack?: () => boolean | void, onNavigateHome?: () => void }} [options]
+ * @param {{
+ *   onBack?: (info?: { canGoBack?: boolean }) => boolean | void,
+ *   onNavigateHome?: () => void,
+ *   onExitPrompt?: () => void
+ * }} [options]
  */
 export function initHardwareBackButton(options = {}) {
   if (!Capacitor.isNativePlatform()) return () => {}
 
   let listener = null
+  let isDisposed = false
+  let lastExitPromptAt = 0
 
   async function setupListener() {
     try {
-      listener = await App.addListener('backButton', ({ canGoBack }) => {
+      const handle = await App.addListener('backButton', ({ canGoBack }) => {
         // 1. If any modal or sheet has registered a handler, close the topmost one
         if (backHandlers.length > 0) {
           const topHandler = backHandlers.pop()
@@ -51,7 +57,7 @@ export function initHardwareBackButton(options = {}) {
         // 2. Custom onBack callback (allows App.jsx to handle route transitions)
         if (typeof options.onBack === 'function') {
           try {
-            const handled = options.onBack()
+            const handled = options.onBack({ canGoBack })
             if (handled) return
           } catch (err) {
             console.warn('Error in options.onBack handler:', err)
@@ -83,9 +89,26 @@ export function initHardwareBackButton(options = {}) {
           }
         }
 
-        // 4. If on root landing page with nothing open, minimize/exit app
+        // 4. Double-back within 2s on root landing page to prevent accidental exits
+        const now = Date.now()
+        if (now - lastExitPromptAt > 2000) {
+          lastExitPromptAt = now
+          if (typeof options.onExitPrompt === 'function') {
+            options.onExitPrompt()
+            return
+          }
+        }
+
         App.exitApp()
       })
+
+      if (isDisposed) {
+        if (handle && typeof handle.remove === 'function') {
+          handle.remove()
+        }
+        return
+      }
+      listener = handle
     } catch (err) {
       console.warn('Failed to attach native backButton listener:', err)
     }
@@ -94,6 +117,7 @@ export function initHardwareBackButton(options = {}) {
   setupListener()
 
   return () => {
+    isDisposed = true
     if (listener && typeof listener.remove === 'function') {
       listener.remove()
     }

@@ -62,11 +62,23 @@ const backHandlerContent = fs.readFileSync(backHandlerPath, 'utf8')
 assert.ok(backHandlerContent.includes('registerBackHandler'), 'Must export registerBackHandler')
 assert.ok(backHandlerContent.includes('initHardwareBackButton'), 'Must export initHardwareBackButton')
 assert.ok(backHandlerContent.includes('App.exitApp()'), 'Must call App.exitApp() when feed is at root')
+assert.ok(backHandlerContent.includes('isDisposed'), 'Must guard async listener registration against unmount race')
+assert.ok(backHandlerContent.includes('onExitPrompt'), 'Must support double-back exit confirmation prompt')
 
-// Inspect App.jsx back button integration
+// Inspect App.jsx and MyRecommendations.jsx back button integration
 const appJsxContent = fs.readFileSync('src/App.jsx', 'utf8')
 assert.ok(appJsxContent.includes('initHardwareBackButton'), 'App.jsx must initialize hardware back button')
 assert.ok(appJsxContent.includes('isAddModalOpen') && appJsxContent.includes('registerBackHandler'), 'App.jsx must register open modals')
+assert.ok(appJsxContent.includes('onExitPrompt'), 'App.jsx must wire double-back exit toast')
+
+const myRecsContent = fs.readFileSync('src/components/MyRecommendations.jsx', 'utf8')
+assert.ok(
+  myRecsContent.includes('registerBackHandler') &&
+    myRecsContent.includes('setEditingItem(null)') &&
+    myRecsContent.includes('setDeleteConfirmItem(null)') &&
+    myRecsContent.includes('setPrivacyModalItem(null)'),
+  'MyRecommendations.jsx must register Edit, Delete, and Privacy modals with hardware back button'
+)
 console.log('  ✅ Passed: Smart back button modal-first dismissal verified.\n')
 
 // ============================================================================
