@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 import {
   ArrowRight,
   Loader2,
@@ -10,8 +12,12 @@ import {
   LogOut,
   TrendingUp,
   ArrowBigUp,
+  Globe,
+  ExternalLink,
 } from "lucide-react";
 import { getAvatarUrl } from "../lib/avatar";
+
+const WEB_APP_URL = "https://recumend.vercel.app";
 
 export default function LandingPage({
   onBegin,
@@ -67,6 +73,19 @@ export default function LandingPage({
         },
       };
     });
+  };
+
+  // Open web version in system browser on Capacitor native apps
+  const handleOpenWebVersion = async (e) => {
+    if (Capacitor.isNativePlatform()) {
+      e.preventDefault();
+      try {
+        await Browser.open({ url: WEB_APP_URL });
+      } catch (err) {
+        console.warn("Failed to open external browser:", err);
+        window.open(WEB_APP_URL, "_blank", "noopener,noreferrer");
+      }
+    }
   };
 
   return (
@@ -315,10 +334,35 @@ export default function LandingPage({
                   <span>Curate Vault</span>
                 </button>
               </div>
+
+              <div className="pt-1">
+                <p className="flex sm:inline-flex items-start gap-2.5 w-full sm:w-auto max-w-xl px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs sm:text-[13px] text-zinc-400 leading-relaxed">
+                  <Globe className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
+                  <span className="min-w-0">
+                    If you're using the app version of recumend, you can{" "}
+                    <a
+                      href={WEB_APP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleOpenWebVersion}
+                      className="inline text-white hover:text-zinc-200 underline underline-offset-4 decoration-white/40 hover:decoration-white font-medium transition-colors"
+                    >
+                      click here to visit the web version
+                      <ExternalLink className="w-3 h-3 inline-block ml-1 align-text-bottom" />
+                    </a>{" "}
+                    too — use recumend across all your devices, whether web or app.
+                  </span>
+                </p>
+              </div>
             </div>
 
             {/* Right Column: Community Leaderboard UI Preview */}
-            <div className="lg:col-span-6 space-y-3">
+            <div className="lg:col-span-6 space-y-2.5">
+              <div className="flex items-center px-1">
+                <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 select-none">
+                  Example
+                </span>
+              </div>
               {/* Authentic Item Cards Stack mirroring actual community UI */}
               <div className="space-y-2.5">
                 {/* Rank #01: Dune Part Two (Ruby Velvet Laurel Accent) */}

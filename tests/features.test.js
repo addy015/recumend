@@ -417,6 +417,15 @@ assert.ok(
   'App.jsx toast must support mobile inset width, safe-area bottom offset, and responsive rounding'
 )
 
+// LandingPage cross-device web link verification
+const landingSource = fs.readFileSync('src/components/LandingPage.jsx', 'utf8')
+assert.ok(
+  landingSource.includes('https://recumend.vercel.app') &&
+    landingSource.includes('Capacitor.isNativePlatform()') &&
+    landingSource.includes('Browser.open'),
+  'LandingPage must surface the web version URL and open via Capacitor Browser on native platforms'
+)
+
 console.log('  ✅ Passed: Unified matching, Private Vault dedup, and responsive toast verified.\n')
 
 console.log('🎉 ALL RECUMEND FEATURES TESTS PASSED FLAWLESSLY!\n')
