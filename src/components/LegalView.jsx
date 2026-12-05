@@ -185,8 +185,9 @@ export default function LegalView({ onBack }) {
           </p>
           <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl p-4 text-xs font-mono text-zinc-300 space-y-1">
             <div><strong className="text-white">Application:</strong> Recumend</div>
-            <div><strong className="text-white">Developer:</strong> abhshekmaurya1999@gmail.com</div>
-            <div><strong className="text-white">Creative Head:</strong> Aradhya Om Tomar</div>
+            <div><strong className="text-white">Developer's Mail:</strong> abhshekmaurya1999@gmail.com</div>
+            <div><strong className="text-white">Portfolio:</strong> <a href="https://abhi05.vercel.app/">abhi05.vercel.app</a></div>
+            <div><strong className="text-white">Creative Head (Recumend):</strong> Aradhya Om Tomar</div>
           </div>
         </section>
       </div>
