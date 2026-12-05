@@ -331,7 +331,7 @@ export default function LandingPage({
                   className="inline-flex items-center justify-center gap-2 bg-transparent hover:bg-white/[0.06] border border-white/20 text-zinc-300 hover:text-white font-medium text-sm sm:text-base px-7 py-3.5 rounded-full transition-all cursor-pointer min-h-[48px] active:scale-[0.98]"
                 >
                   <Bookmark className="w-4 h-4 text-zinc-400" />
-                  <span>Curate Vault</span>
+                  <span>Curate Your Vault</span>
                 </button>
               </div>
 
