@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext'
 import { syncUnifiedVault } from '../lib/googleDriveVault'
 import { encryptData, decryptData } from '../lib/vaultCrypto'
 import { normalizeRecommendationTitle, findPrivateVaultDuplicate } from '../lib/recommendationMatching'
+import { sanitizeItemMetadata } from '../lib/avatar'
 
 // Recommendation items and votes context
 const ItemContext = createContext(null)
@@ -877,6 +878,9 @@ export function ItemProvider({ children }) {
       return { error: 'Metadata exceeds safe limit (4KB)' }
     }
 
+    const { metadata: sanitizedMetadata, error: metaErr } = sanitizeItemMetadata(metadata)
+    if (metaErr) return { error: metaErr }
+
     const norm = normalizeTitle(cleanTitle)
     if (!norm) return { error: 'Invalid title characters' }
 
@@ -914,7 +918,7 @@ export function ItemProvider({ children }) {
         return { error: 'Encryption vault is still syncing with Google Drive. Please wait a few seconds and try again.' }
       }
 
-      const encrypted = await encryptData({ title: cleanTitle, metadata }, vaultKeys.vaultKey)
+      const encrypted = await encryptData({ title: cleanTitle, metadata: sanitizedMetadata }, vaultKeys.vaultKey)
 
       if (!isSupabaseConfigured) {
         const newItem = {
@@ -934,7 +938,7 @@ export function ItemProvider({ children }) {
             avatar_url: profile.avatar_url,
             app_uid: profile.app_uid
           } : null,
-          metadata,
+          metadata: sanitizedMetadata,
           created_at: new Date().toISOString(),
           _isDecrypted: true
         }
@@ -968,7 +972,7 @@ export function ItemProvider({ children }) {
         const finalItem = {
           ...createdItem,
           title: cleanTitle,
-          metadata,
+          metadata: sanitizedMetadata,
           _isDecrypted: true,
           _decryptionFailed: false,
           creator: profile ? {
@@ -1005,7 +1009,7 @@ export function ItemProvider({ children }) {
           avatar_url: profile.avatar_url,
           app_uid: profile.app_uid
         } : null,
-        metadata,
+        metadata: sanitizedMetadata,
         created_at: new Date().toISOString()
       }
 
@@ -1031,7 +1035,7 @@ export function ItemProvider({ children }) {
           is_private: false,
           recommend_count: 0,
           created_by: user.id,
-          metadata
+          metadata: sanitizedMetadata
         })
         .select()
         .single()
@@ -1090,11 +1094,14 @@ export function ItemProvider({ children }) {
     if (!target) return { error: 'Item not found' }
     if (target.created_by !== user.id) return { error: 'You can only edit your own recommendations' }
 
+    const { metadata: sanitizedMetadata, error: metaErr } = sanitizeItemMetadata(metadata)
+    if (metaErr) return { error: metaErr }
+
     if (target.is_private) {
       if (!vaultKeys?.vaultKey) {
         return { error: 'Encryption vault is syncing. Please wait a moment.' }
       }
-      const encrypted = await encryptData({ title: cleanTitle, metadata }, vaultKeys.vaultKey)
+      const encrypted = await encryptData({ title: cleanTitle, metadata: sanitizedMetadata }, vaultKeys.vaultKey)
 
       if (!isSupabaseConfigured) {
         const nextItems = items.map(it => {
@@ -1103,7 +1110,7 @@ export function ItemProvider({ children }) {
               ...it,
               title: cleanTitle,
               category,
-              metadata,
+              metadata: sanitizedMetadata,
               ciphertext: encrypted.ciphertext,
               iv: encrypted.iv,
               _isDecrypted: true,
@@ -1135,7 +1142,7 @@ export function ItemProvider({ children }) {
           ...it,
           title: cleanTitle,
           category,
-          metadata,
+          metadata: sanitizedMetadata,
           ciphertext: encrypted.ciphertext,
           iv: encrypted.iv,
           _isDecrypted: true,
@@ -1157,7 +1164,7 @@ export function ItemProvider({ children }) {
             title: cleanTitle,
             normalized_title: norm,
             category,
-            metadata: { ...it.metadata, ...metadata }
+            metadata: { ...it.metadata, ...sanitizedMetadata }
           }
         }
         return it
@@ -1174,7 +1181,7 @@ export function ItemProvider({ children }) {
           title: cleanTitle,
           normalized_title: norm,
           category,
-          metadata,
+          metadata: sanitizedMetadata,
           updated_at: new Date().toISOString()
         })
         .eq('id', itemId)

@@ -1,18 +1,31 @@
 /**
+ * Returns true if a string starts with an unsafe URI scheme (even with obfuscated control chars/whitespace).
+ */
+export function hasDangerousUrlScheme(value) {
+  if (!value || typeof value !== 'string') return false
+  const collapsed = Array.from(value)
+    .filter((ch) => ch.charCodeAt(0) > 32)
+    .join('')
+  return /^(javascript|data|vbscript|file|about|blob):/i.test(collapsed)
+}
+
+/**
  * Resolves user avatar URL.
  * Prioritizes original Google OAuth / Gmail profile picture (https://lh3.googleusercontent.com/...).
- * Strips out any random Unsplash/stock images.
+ * Strips out any random Unsplash/stock images and unsafe non-http(s) schemes.
  * If no picture exists or URL fails, returns an initials avatar (dark zinc + emerald text).
  */
 export function getAvatarUrl(avatarUrl, name = 'User') {
-  // Use existing avatar if valid and not a stock image
+  // Use existing avatar if valid http(s) URL and not a stock image
   if (
     avatarUrl &&
     typeof avatarUrl === 'string' &&
     avatarUrl.trim() !== '' &&
+    !hasDangerousUrlScheme(avatarUrl) &&
+    /^https?:\/\//i.test(avatarUrl.trim()) &&
     !avatarUrl.includes('unsplash.com')
   ) {
-    return avatarUrl
+    return avatarUrl.trim()
   }
 
   // Fallback to generated initials avatar
@@ -29,8 +42,8 @@ export function getSafeExternalLink(url) {
   const trimmed = url.trim()
   if (!trimmed || /\s/.test(trimmed)) return null
 
-  // Immediately reject dangerous schemes (XSS protection)
-  if (/^(javascript|data|vbscript|file|about|blob):/i.test(trimmed)) return null
+  // Immediately reject dangerous schemes (including control-character obfuscation)
+  if (hasDangerousUrlScheme(trimmed)) return null
 
   // If already starts with valid http or https protocol
   if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed
@@ -49,4 +62,20 @@ export function getSafeExternalLink(url) {
   }
 
   return null
+}
+
+/**
+ * Validate and normalize user-supplied item metadata fields against dangerous URI schemes.
+ */
+export function sanitizeItemMetadata(metadata = {}) {
+  const next = { ...(metadata || {}) }
+  if (next.channel_link) {
+    const safeUrl = getSafeExternalLink(next.channel_link)
+    if (!safeUrl) return { error: 'Invalid or unsafe link URL' }
+    next.channel_link = safeUrl
+  }
+  if (hasDangerousUrlScheme(next.platform) || hasDangerousUrlScheme(next.author)) {
+    return { error: 'Unsafe URL scheme is not allowed' }
+  }
+  return { metadata: next }
 }

@@ -3,7 +3,7 @@ import { X, Plus, Check, AlertCircle, Lock } from 'lucide-react'
 import { useItems } from '../context/ItemContext'
 import { useAuth } from '../context/AuthContext'
 import { CATEGORIES } from '../constants/categories'
-import { getSafeExternalLink } from '../lib/avatar'
+import { getSafeExternalLink, hasDangerousUrlScheme } from '../lib/avatar'
 import {
   findMatchingExistingItems,
   getMatchOwnership,
@@ -157,6 +157,10 @@ export default function AddRecommendationModal({
     }
     if (category === 'yt' && linkOrExtra.trim() && !getSafeExternalLink(linkOrExtra)) {
       setStatus({ type: 'error', msg: 'Please enter a valid channel or video URL (e.g. youtube.com/@...)' })
+      return
+    }
+    if (hasDangerousUrlScheme(linkOrExtra)) {
+      setStatus({ type: 'error', msg: 'Unsafe URL scheme is not allowed.' })
       return
     }
 

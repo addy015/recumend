@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { X, Save } from 'lucide-react'
 import { useItems } from '../context/ItemContext'
 import { CATEGORIES } from '../constants/categories'
-import { getSafeExternalLink } from '../lib/avatar'
+import { getSafeExternalLink, hasDangerousUrlScheme } from '../lib/avatar'
 
 // Modal dialog allowing the creator of a recommendation to edit title, category, and notes
 export default function EditRecommendationModal({ item, isOpen, onClose }) {
@@ -92,6 +92,10 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
     }
     if (category === 'yt' && extra.trim() && !getSafeExternalLink(extra)) {
       setStatus({ type: 'error', msg: 'Please enter a valid channel or video URL (e.g. youtube.com/@...)' })
+      return
+    }
+    if (hasDangerousUrlScheme(extra)) {
+      setStatus({ type: 'error', msg: 'Unsafe URL scheme is not allowed.' })
       return
     }
 

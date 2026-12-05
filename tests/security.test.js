@@ -1,6 +1,6 @@
 // Automated security and input validation tests
 import assert from 'node:assert/strict'
-import { getSafeExternalLink, getAvatarUrl } from '../src/lib/avatar.js'
+import { getSafeExternalLink, getAvatarUrl, hasDangerousUrlScheme, sanitizeItemMetadata } from '../src/lib/avatar.js'
 
 console.log('🧪 Starting Recumend Security Test Suite...\n')
 
@@ -27,6 +27,15 @@ assert.equal(getSafeExternalLink('www.google.com/search?q=test'), 'https://www.g
 assert.equal(getSafeExternalLink('youtu.be/dQw4w9WgXcQ'), 'https://youtu.be/dQw4w9WgXcQ')
 assert.equal(getSafeExternalLink('App v2.1'), null, 'Version text with spaces/dot must not become a link')
 assert.equal(getSafeExternalLink('v2.1'), null, 'Numeric dot text must not become a link')
+assert.equal(getSafeExternalLink('java\tscript:alert(1)'), null, 'Failed to block tab-obfuscated javascript:')
+assert.equal(hasDangerousUrlScheme('javascript:alert(1)'), true)
+assert.equal(hasDangerousUrlScheme('java\nscript:alert(1)'), true)
+assert.equal(hasDangerousUrlScheme('Play Store'), false)
+assert.ok(getAvatarUrl('javascript:alert(1)', 'Abhishek').includes('ui-avatars.com'), 'Avatar must reject javascript: scheme')
+assert.equal(sanitizeItemMetadata({ channel_link: 'notion.so' }).metadata?.channel_link, 'https://notion.so')
+assert.ok(sanitizeItemMetadata({ channel_link: 'javascript:alert(1)' }).error)
+assert.ok(sanitizeItemMetadata({ platform: 'javascript:alert(1)' }).error)
+assert.equal(sanitizeItemMetadata({ platform: 'Play Store' }).metadata?.platform, 'Play Store')
 console.log('  ✅ Passed: All malicious schemes blocked, valid http/https allowed.\n')
 
 // ---------------------------------------------------------
