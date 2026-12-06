@@ -73,6 +73,8 @@ graphify-out/
 skills-lock.json
 GLOSSARY.md
 docs/
+brag-output/
+brag-output-*/
 
 # Scratch & Dev Notes / Test Files
 CurrentIssue.md

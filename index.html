@@ -14,9 +14,35 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="/logo.png" />
+    <style>
+      @keyframes appBootSpin { to { transform: rotate(360deg); } }
+      @keyframes appBootPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+    </style>
   </head>
   <body class="bg-[#0A0A0A] text-[#EDEDED] min-h-screen font-body antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="app-boot-loader"
+        style="display:none;position:fixed;inset:0;z-index:9999;background:#0A0A0A;color:#FFFFFF;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:env(safe-area-inset-top,0px) 24px env(safe-area-inset-bottom,0px);font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;"
+        aria-label="Loading Recumend"
+      >
+        <div style="display:inline-flex;align-items:center;gap:6px;font-size:24px;font-weight:700;letter-spacing:-0.03em;">
+          <span>recumend</span>
+          <span style="width:7px;height:7px;border-radius:9999px;background:#F43F5E;box-shadow:0 0 10px rgba(244,63,94,0.85);animation:appBootPulse 1.4s ease-in-out infinite;"></span>
+        </div>
+        <div style="width:22px;height:22px;border-radius:9999px;border:2px solid rgba(255,255,255,0.14);border-top-color:#FFFFFF;animation:appBootSpin 0.75s linear infinite;"></div>
+      </div>
+      <script>
+        (function () {
+          try {
+            if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+              var el = document.getElementById('app-boot-loader');
+              if (el) el.style.display = 'flex';
+            }
+          } catch (e) {}
+        })();
+      </script>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
