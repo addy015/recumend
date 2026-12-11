@@ -79,3 +79,24 @@ export function sanitizeItemMetadata(metadata = {}) {
   }
   return { metadata: next }
 }
+
+/**
+ * Open a sanitized external link in the system browser when running inside Capacitor native apps.
+ */
+export async function openSafeExternalLink(event, rawUrl) {
+  const safeUrl = getSafeExternalLink(rawUrl)
+  if (!safeUrl) {
+    event?.preventDefault?.()
+    return
+  }
+
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) {
+    event?.preventDefault?.()
+    try {
+      const { Browser } = await import('@capacitor/browser')
+      await Browser.open({ url: safeUrl })
+    } catch {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer')
+    }
+  }
+}

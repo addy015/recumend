@@ -44,7 +44,7 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
   if (item.is_private && !item._isDecrypted && item.title === '[Encrypted Item]') {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xs animate-in fade-in duration-150"
         onMouseDown={(e) => {
           backdropMouseDownRef.current = e.target === e.currentTarget
         }}
@@ -164,7 +164,7 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xs animate-in fade-in duration-150"
       onMouseDown={(e) => {
         backdropMouseDownRef.current = e.target === e.currentTarget
       }}

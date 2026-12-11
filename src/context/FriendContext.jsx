@@ -212,7 +212,7 @@ export function FriendProvider({ children }) {
           is_read,
           created_at,
           sender:profiles!sender_id(id, username, display_name, avatar_url, public_key),
-          item:items!item_id(*)
+          item:items!item_id(*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid))
         `)
         .eq('recipient_id', user.id)
         .order('created_at', { ascending: false })
@@ -271,7 +271,7 @@ export function FriendProvider({ children }) {
           is_read,
           created_at,
           recipient:profiles!recipient_id(id, username, display_name, avatar_url, public_key),
-          item:items!item_id(*)
+          item:items!item_id(*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid))
         `)
         .eq('sender_id', user.id)
         .order('created_at', { ascending: false })

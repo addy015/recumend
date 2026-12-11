@@ -14,6 +14,57 @@ const LOCAL_ITEMS_KEY = 'recumend_items_data'
 const LOCAL_RECS_KEY = 'recumend_user_recs'
 const LOCAL_WATCHED_KEY = 'recumend_watched_items'
 const LOCAL_ORDER_KEY = 'recumend_watch_order'
+const PUBLIC_ITEMS_CACHE_KEY = 'recumend_public_items_cache'
+const USER_RECS_CACHE_PREFIX = 'recumend_user_recs_cache_'
+const PUBLIC_PAGE_SIZE = 50
+
+const PUBLIC_ITEM_COLUMNS =
+  'id, title, normalized_title, category, recommend_count, created_by, metadata, created_at, is_private, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)'
+const PUBLIC_ITEM_COLUMNS_FALLBACK =
+  'id, title, normalized_title, category, recommend_count, created_by, metadata, created_at, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)'
+const PRIVATE_ITEM_COLUMNS =
+  'id, title, normalized_title, category, recommend_count, created_by, metadata, created_at, is_private, ciphertext, iv, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)'
+
+function getCachedPublicItems() {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(PUBLIC_ITEMS_CACHE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed) ? parsed.filter(it => it && !it.is_private) : []
+  } catch {
+    return []
+  }
+}
+
+function setCachedPublicItems(rows) {
+  if (typeof window === 'undefined' || !Array.isArray(rows)) return
+  try {
+    const publicOnly = rows.filter(it => it && !it.is_private).slice(0, PUBLIC_PAGE_SIZE)
+    localStorage.setItem(PUBLIC_ITEMS_CACHE_KEY, JSON.stringify(publicOnly))
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function getCachedUserRecs(userId) {
+  if (typeof window === 'undefined' || !userId) return new Set()
+  try {
+    const raw = localStorage.getItem(`${USER_RECS_CACHE_PREFIX}${userId}`)
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed) ? new Set(parsed) : new Set()
+  } catch {
+    return new Set()
+  }
+}
+
+function setCachedUserRecs(userId, recSet) {
+  if (typeof window === 'undefined' || !userId || !(recSet instanceof Set)) return
+  try {
+    localStorage.setItem(`${USER_RECS_CACHE_PREFIX}${userId}`, JSON.stringify([...recSet]))
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 function getInitialWatched(userId) {
   if (typeof window === 'undefined') return new Set()
@@ -110,11 +161,15 @@ const INITIAL_ITEMS = [
 // Provider managing recommendations, user votes, and real-time feed updates
 export function ItemProvider({ children }) {
   const { user, profile, providerToken, savePublicKeyToProfile } = useAuth()
-  const [items, setItems] = useState([])
-  const [userRecs, setUserRecs] = useState(new Set())
+  const [items, setItems] = useState(() => (isSupabaseConfigured ? getCachedPublicItems() : []))
+  const [userRecs, setUserRecs] = useState(() => (isSupabaseConfigured ? getCachedUserRecs(user?.id) : new Set()))
   const [watchedItemIds, setWatchedItemIds] = useState(() => getInitialWatched(user?.id))
   const [watchOrders, setWatchOrders] = useState(() => getInitialOrders(user?.id))
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => (isSupabaseConfigured ? getCachedPublicItems().length === 0 : true))
+  const [hasMorePublicItems, setHasMorePublicItems] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const publicOffsetRef = useRef(0)
+  const useMigration004Ref = useRef(true)
   const [vaultKeys, setVaultKeys] = useState(null)
   const [isVaultSyncing, setIsVaultSyncing] = useState(false)
   const [vaultError, setVaultError] = useState(null)
@@ -462,39 +517,39 @@ export function ItemProvider({ children }) {
         return
       }
 
-      // Fetch public items AND user's private items from Supabase
+      // Fetch public items, private items, and user votes in parallel from Supabase
       try {
-        let publicItems = []
-        let privateItems = []
-
-        // Try querying with is_private filter (Migration 004)
-        const pubRes = await supabase
-          .from('items')
-          .select('*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)')
-          .eq('is_private', false)
-          .gte('recommend_count', 1)
-          .order('recommend_count', { ascending: false })
-          .order('created_at', { ascending: true })
-
-        if (isCancelled) return
-
-        if (pubRes.error) {
-          // Fallback: If 004_private_vault.sql migration has not been run yet in Supabase SQL editor,
-          // PostgREST will fail with 'column items.is_private does not exist'. Fallback to plain query.
-          console.warn('Migration 004 not yet detected on Supabase (is_private filter fallback):', pubRes.error.message)
-          const fallbackRes = await supabase
+        const fetchPublicPage0 = async () => {
+          const pubRes = await supabase
             .from('items')
-            .select('*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)')
+            .select(PUBLIC_ITEM_COLUMNS)
+            .eq('is_private', false)
             .gte('recommend_count', 1)
             .order('recommend_count', { ascending: false })
             .order('created_at', { ascending: true })
-          if (isCancelled) return
-          publicItems = fallbackRes.data || []
-        } else {
-          publicItems = pubRes.data || []
+            .range(0, PUBLIC_PAGE_SIZE - 1)
+
+          if (!pubRes.error) {
+            useMigration004Ref.current = true
+            return pubRes.data || []
+          }
+
+          // Fallback: If 004_private_vault.sql migration has not been run yet in Supabase SQL editor,
+          // PostgREST will fail with 'column items.is_private does not exist'. Fallback to plain query.
+          console.warn('Migration 004 not yet detected on Supabase (is_private filter fallback):', pubRes.error.message)
+          useMigration004Ref.current = false
+          const fallbackRes = await supabase
+            .from('items')
+            .select(PUBLIC_ITEM_COLUMNS_FALLBACK)
+            .gte('recommend_count', 1)
+            .order('recommend_count', { ascending: false })
+            .order('created_at', { ascending: true })
+            .range(0, PUBLIC_PAGE_SIZE - 1)
+          return fallbackRes.data || []
         }
 
-        if (user?.id) {
+        const fetchPrivate = async () => {
+          if (!user?.id) return []
           try {
             // Confirm session token is active to avoid RLS dropping private items
             const { data: sessData } = await supabase.auth.getSession()
@@ -502,25 +557,44 @@ export function ItemProvider({ children }) {
 
             const privRes = await supabase
               .from('items')
-              .select('*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)')
+              .select(PRIVATE_ITEM_COLUMNS)
               .eq('is_private', true)
               .eq('created_by', activeUid)
               .order('created_at', { ascending: false })
 
-            if (isCancelled) return
-
             if (!privRes.error && privRes.data) {
-              privateItems = privRes.data
-            } else if (privRes.error) {
+              return privRes.data
+            }
+            if (privRes.error) {
               console.warn('Private items fetch note:', privRes.error.message)
             }
+            return []
           } catch (pErr) {
             console.warn('Private items query exception:', pErr)
-            privateItems = []
+            return []
           }
         }
 
+        const fetchUserRecs = async () => {
+          if (!user?.id) return null
+          const { data: recs } = await supabase
+            .from('recommendations')
+            .select('item_id')
+            .eq('user_id', user.id)
+          return recs || []
+        }
+
+        const [publicItems, privateItems, recs] = await Promise.all([
+          fetchPublicPage0(),
+          fetchPrivate(),
+          fetchUserRecs(),
+        ])
+
         if (isCancelled) return
+
+        publicOffsetRef.current = publicItems.length
+        setHasMorePublicItems(publicItems.length === PUBLIC_PAGE_SIZE)
+        setCachedPublicItems(publicItems)
 
         // Preserve already decrypted in-memory items when refreshing items list
         setItems(prev => {
@@ -535,24 +609,15 @@ export function ItemProvider({ children }) {
         })
 
         if (user?.id) {
-          const { data: recs } = await supabase
-            .from('recommendations')
-            .select('item_id')
-            .eq('user_id', user.id)
-
-          if (isCancelled) return
-
           const recSet = new Set(recs ? recs.map(r => r.item_id) : [])
-          if (publicItems) {
-            publicItems.forEach(it => {
-              if (it.created_by === user.id) {
-                recSet.add(it.id)
-              }
-            })
-          }
+          publicItems.forEach(it => {
+            if (it.created_by === user.id) {
+              recSet.add(it.id)
+            }
+          })
           setUserRecs(recSet)
+          setCachedUserRecs(user.id, recSet)
         } else {
-          if (isCancelled) return
           setUserRecs(new Set())
         }
       } catch (err) {
@@ -571,6 +636,62 @@ export function ItemProvider({ children }) {
     }
   }, [user?.id, profile?.id])
 
+  // Load next page of public items for infinite scroll
+  const loadMorePublicItems = useCallback(async () => {
+    if (!isSupabaseConfigured || loadingMore || !hasMorePublicItems) return
+    setLoadingMore(true)
+    try {
+      const start = publicOffsetRef.current
+      const end = start + PUBLIC_PAGE_SIZE - 1
+
+      let query = supabase
+        .from('items')
+        .select(useMigration004Ref.current ? PUBLIC_ITEM_COLUMNS : PUBLIC_ITEM_COLUMNS_FALLBACK)
+      if (useMigration004Ref.current) {
+        query = query.eq('is_private', false)
+      }
+      const { data, error } = await query
+        .gte('recommend_count', 1)
+        .order('recommend_count', { ascending: false })
+        .order('created_at', { ascending: true })
+        .range(start, end)
+
+      if (error) {
+        console.warn('Load more items error:', error.message)
+        return
+      }
+
+      const nextRows = data || []
+      publicOffsetRef.current = start + nextRows.length
+      setHasMorePublicItems(nextRows.length === PUBLIC_PAGE_SIZE)
+
+      if (nextRows.length > 0) {
+        setItems(prev => {
+          const existingIds = new Set(prev.map(it => it.id))
+          const uniqueNew = nextRows.filter(it => !existingIds.has(it.id))
+          if (uniqueNew.length === 0) return prev
+          const publicOnly = prev.filter(it => !it.is_private)
+          const privateOnly = prev.filter(it => it.is_private)
+          return [...publicOnly, ...uniqueNew, ...privateOnly]
+        })
+
+        if (user?.id) {
+          setUserRecs(prev => {
+            const next = new Set(prev)
+            nextRows.forEach(it => {
+              if (it.created_by === user.id) next.add(it.id)
+            })
+            return next
+          })
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load more public items:', err)
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [loadingMore, hasMorePublicItems, user?.id])
+
   // Manually or dynamically re-sync private vault items (e.g. on opening Vault tab)
   const refreshPrivateItems = useCallback(async () => {
     if (!isSupabaseConfigured || !user?.id) return
@@ -580,7 +701,7 @@ export function ItemProvider({ children }) {
 
       const privRes = await supabase
         .from('items')
-        .select('*, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)')
+        .select(PRIVATE_ITEM_COLUMNS)
         .eq('is_private', true)
         .eq('created_by', activeUid)
         .order('created_at', { ascending: false })
@@ -603,6 +724,18 @@ export function ItemProvider({ children }) {
       console.warn('Failed to refresh private items:', err)
     }
   }, [user])
+
+  // Keep localStorage public items cache in sync with local mutations and realtime updates
+  useEffect(() => {
+    if (!isSupabaseConfigured || loading) return
+    setCachedPublicItems(items)
+  }, [items, loading])
+
+  // Keep localStorage userRecs cache in sync with local vote mutations
+  useEffect(() => {
+    if (!isSupabaseConfigured || loading || !user?.id) return
+    setCachedUserRecs(user.id, userRecs)
+  }, [userRecs, loading, user?.id])
 
   // Realtime subscription for live item changes across tabs or Supabase channels
   useEffect(() => {
@@ -1462,32 +1595,57 @@ export function ItemProvider({ children }) {
     [enrichedItems, user, userRecs]
   )
 
+  const contextValue = useMemo(() => ({
+    items: activeItems,
+    rawItems: items,
+    myItems,
+    myPrivateItems,
+    upvotedItems,
+    userRecs,
+    watchedItemIds,
+    toggleWatched,
+    isWatched,
+    watchOrders,
+    saveWatchOrder,
+    saveOrder: saveWatchOrder,
+    loading,
+    hasMorePublicItems,
+    loadingMore,
+    loadMorePublicItems,
+    vaultKeys,
+    isVaultSyncing,
+    vaultError,
+    refreshPrivateItems,
+    toggleRecommend,
+    addItem,
+    updateItem,
+    deleteItem,
+    toggleItemPrivacy,
+    normalizeTitle
+  }), [
+    activeItems,
+    items,
+    myItems,
+    myPrivateItems,
+    upvotedItems,
+    userRecs,
+    watchedItemIds,
+    toggleWatched,
+    isWatched,
+    watchOrders,
+    saveWatchOrder,
+    loading,
+    hasMorePublicItems,
+    loadingMore,
+    loadMorePublicItems,
+    vaultKeys,
+    isVaultSyncing,
+    vaultError,
+    refreshPrivateItems
+  ])
+
   return (
-    <ItemContext.Provider value={{
-      items: activeItems,
-      rawItems: items,
-      myItems,
-      myPrivateItems,
-      upvotedItems,
-      userRecs,
-      watchedItemIds,
-      toggleWatched,
-      isWatched,
-      watchOrders,
-      saveWatchOrder,
-      saveOrder: saveWatchOrder,
-      loading,
-      vaultKeys,
-      isVaultSyncing,
-      vaultError,
-      refreshPrivateItems,
-      toggleRecommend,
-      addItem,
-      updateItem,
-      deleteItem,
-      toggleItemPrivacy,
-      normalizeTitle
-    }}>
+    <ItemContext.Provider value={contextValue}>
       {children}
     </ItemContext.Provider>
   )

@@ -15,11 +15,10 @@ export default function ExpandableNote({
   const textRef = useRef(null)
 
   const cleanNote = typeof note === 'string' ? note.trim() : ''
-  if (!cleanNote) return null
 
   useEffect(() => {
     const el = textRef.current
-    if (!el) return
+    if (!cleanNote || !el) return
 
     const checkOverflow = () => {
       // If expanded, don't re-measure scrollHeight vs clientHeight because it's uncapped
@@ -42,6 +41,8 @@ export default function ExpandableNote({
       if (resizeObserver) resizeObserver.disconnect()
     }
   }, [cleanNote, isExpanded])
+
+  if (!cleanNote) return null
 
   const showToggle = isClamped || isExpanded
 

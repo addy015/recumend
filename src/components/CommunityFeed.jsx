@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from "react";
-import { Search, Trophy, Clock, Plus } from "lucide-react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { Search, Trophy, Clock, Plus, Loader2 } from "lucide-react";
 import { useItems } from "../context/ItemContext";
 import CategoryFilter from "./CategoryFilter";
 import ItemCard from "./ItemCard";
@@ -13,8 +13,33 @@ export default function CommunityFeed({
   onSelectUser,
   onOpenShare,
 }) {
-  const { items, loading: itemsLoading } = useItems();
+  const {
+    items,
+    loading: itemsLoading,
+    hasMorePublicItems,
+    loadingMore,
+    loadMorePublicItems,
+  } = useItems();
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const loadMoreRef = useRef(null);
+
+  useEffect(() => {
+    if (!hasMorePublicItems || loadingMore) return;
+    const node = loadMoreRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMorePublicItems?.();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMorePublicItems, loadingMore, loadMorePublicItems]);
 
   // Filter items by category and search term, then sort by recommendations or recency
   const filteredItems = useMemo(() => {
@@ -77,7 +102,7 @@ export default function CommunityFeed({
       {/* Sub-Header: Dual Sort Control and Count Indicator */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         {/* Segmented Pill Switcher */}
-        <div className="inline-flex items-center p-1 bg-[#141414]/80 backdrop-blur-md border border-white/[0.08] rounded-full">
+        <div className="inline-flex items-center p-1 bg-[#141414]/95 border border-white/[0.08] rounded-full">
           <button
             type="button"
             onClick={() => onSortChange?.("overall")}
@@ -117,7 +142,7 @@ export default function CommunityFeed({
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-28 rounded-2xl bg-[#141414] border border-white/[0.06] animate-pulse p-4 flex items-center justify-between"
+                className="h-28 rounded-2xl bg-[#121212]/92 border border-white/[0.08] animate-pulse p-4 flex items-center justify-between"
               >
                 <div className="space-y-2 flex-1">
                   <div className="h-4 w-24 bg-white/[0.06] rounded-md" />
@@ -163,6 +188,26 @@ export default function CommunityFeed({
               onOpenShare={onOpenShare}
             />
           ))
+        )}
+
+        {hasMorePublicItems && !itemsLoading && (
+          <div ref={loadMoreRef} className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() => loadMorePublicItems?.()}
+              disabled={loadingMore}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-mono text-zinc-400 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] rounded-full transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {loadingMore ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Loading more...</span>
+                </>
+              ) : (
+                <span>Load more</span>
+              )}
+            </button>
+          </div>
         )}
       </div>
     </div>

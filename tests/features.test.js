@@ -218,7 +218,7 @@ console.log('Test 5: Upvoted Card Creator Attribution Layout')
 // In MyRecommendations.jsx, verify that Upvoted tab includes creator @username exactly like ItemCard
 assert.ok(myRecsSource.includes('item.creator?.username'), 'Upvoted card must check for creator username')
 assert.ok(myRecsSource.includes('onSelectUser(item.creator)'), 'Upvoted card must allow navigating to creator profile')
-assert.ok(myRecsSource.includes('getAvatarUrl(item.creator.avatar_url'), 'Upvoted card must render creator avatar')
+assert.ok(/getAvatarUrl\(\s*item\.creator\.avatar_url/.test(myRecsSource), 'Upvoted card must render creator avatar')
 
 console.log('  ✅ Passed: Upvoted recommendations reflect identical leaderboard creator attribution.\n')
 
@@ -417,13 +417,14 @@ assert.ok(
   'App.jsx toast must support mobile inset width, safe-area bottom offset, and responsive rounding'
 )
 
-// LandingPage cross-device web link verification
+// LandingPage cross-device web & Android APK link verification
 const landingSource = fs.readFileSync('src/components/LandingPage.jsx', 'utf8')
 assert.ok(
   landingSource.includes('https://recumend.vercel.app') &&
+    landingSource.includes('https://github.com/addy015/recumend/releases/latest') &&
     landingSource.includes('Capacitor.isNativePlatform()') &&
     landingSource.includes('Browser.open'),
-  'LandingPage must surface the web version URL and open via Capacitor Browser on native platforms'
+  'LandingPage must auto-detect native vs web and show web URL or Android APK releases link'
 )
 
 console.log('  ✅ Passed: Unified matching, Private Vault dedup, and responsive toast verified.\n')

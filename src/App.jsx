@@ -1,21 +1,22 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ItemProvider } from './context/ItemContext'
 import { FriendProvider, useFriends } from './context/FriendContext'
-import Navbar from './components/Navbar'
 import LandingPage from './components/LandingPage'
-import CommunityFeed from './components/CommunityFeed'
-import MyRecommendations from './components/MyRecommendations'
-import SharedWithMe from './components/SharedWithMe'
-import AddRecommendationModal from './components/AddRecommendationModal'
-import SettingsModal from './components/SettingsModal'
-import FriendsModal from './components/FriendsModal'
-import ShareRecommendationModal from './components/ShareRecommendationModal'
-import UserProfileView from './components/UserProfileView'
-import LegalView from './components/LegalView'
 import AtmosphereBackground from './components/AtmosphereBackground'
 import { TrendingUp, Bookmark, Send, X } from 'lucide-react'
 import { initHardwareBackButton, registerBackHandler } from './lib/backButtonHandler'
+
+const Navbar = lazy(() => import('./components/Navbar'))
+const CommunityFeed = lazy(() => import('./components/CommunityFeed'))
+const MyRecommendations = lazy(() => import('./components/MyRecommendations'))
+const SharedWithMe = lazy(() => import('./components/SharedWithMe'))
+const AddRecommendationModal = lazy(() => import('./components/AddRecommendationModal'))
+const SettingsModal = lazy(() => import('./components/SettingsModal'))
+const FriendsModal = lazy(() => import('./components/FriendsModal'))
+const ShareRecommendationModal = lazy(() => import('./components/ShareRecommendationModal'))
+const UserProfileView = lazy(() => import('./components/UserProfileView'))
+const LegalView = lazy(() => import('./components/LegalView'))
 
 // Lightweight SPA routing helper
 function navigate(url) {
@@ -80,7 +81,19 @@ function MainContent() {
     return 'feed'
   })
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
   const [feedSortBy, setFeedSortBy] = useState('overall') // 'overall' | 'recent'
+
+  useEffect(() => {
+    if (!searchQuery) {
+      setDebouncedSearchQuery('')
+      return
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery)
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
   const [toast, setToast] = useState(null)
   const toastTimerRef = useRef(null)
 
@@ -266,6 +279,17 @@ function MainContent() {
     })
   }, [])
 
+  // Lock background scroll while any root modal is open
+  useEffect(() => {
+    const hasModal = isAddModalOpen || isSettingsModalOpen || isShareModalOpen || isFriendsModalOpen
+    if (!hasModal || typeof document === 'undefined') return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [isAddModalOpen, isSettingsModalOpen, isShareModalOpen, isFriendsModalOpen])
+
   // Register open modal dismissals with back-button stack (LIFO)
   useEffect(() => {
     if (isAddModalOpen) return registerBackHandler(() => setIsAddModalOpen(false))
@@ -343,7 +367,13 @@ function MainContent() {
           loading={loading}
         />
       ) : (
-        <>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center">
+              <div className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            </div>
+          }
+        >
           {/* Main Navbar */}
           <Navbar
             searchQuery={searchQuery}
@@ -417,7 +447,7 @@ function MainContent() {
                 className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'feed'
                     ? 'bg-white text-black font-bold shadow-sm'
-                    : 'bg-black/40 backdrop-blur-md border border-white/10 text-white hover:bg-black/60'
+                    : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
                 <TrendingUp className={`w-4 h-4 ${activeTab === 'feed' ? 'text-black' : 'text-white'}`} />
@@ -437,7 +467,7 @@ function MainContent() {
                 className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'my-recs'
                     ? 'bg-white text-black font-bold shadow-sm'
-                    : 'bg-black/40 backdrop-blur-md border border-white/10 text-white hover:bg-black/60'
+                    : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
                 <Bookmark className={`w-4 h-4 ${activeTab === 'my-recs' ? 'text-black' : 'text-white'}`} />
@@ -457,7 +487,7 @@ function MainContent() {
                 className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'shared'
                     ? 'bg-white text-black font-bold shadow-sm'
-                    : 'bg-black/40 backdrop-blur-md border border-white/10 text-white hover:bg-black/60'
+                    : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
                 <Send className={`w-4 h-4 ${activeTab === 'shared' ? 'text-black' : 'text-white'}`} />
@@ -473,7 +503,7 @@ function MainContent() {
             {/* Tab Views */}
             <div className={activeTab === 'feed' ? 'block' : 'hidden'}>
               <CommunityFeed
-                searchQuery={searchQuery}
+                searchQuery={debouncedSearchQuery}
                 sortBy={feedSortBy}
                 onSortChange={setFeedSortBy}
                 onOpenAddModal={handleOpenAddModal}
@@ -490,7 +520,7 @@ function MainContent() {
               {user && (
                 <MyRecommendations
                   onOpenAddModal={handleOpenAddModal}
-                  searchQuery={searchQuery}
+                  searchQuery={debouncedSearchQuery}
                   onOpenShare={handleOpenShare}
                   onSelectUser={(creator) => {
                     if (creator?.username) {
@@ -506,7 +536,7 @@ function MainContent() {
               {user && (
                 <SharedWithMe
                   isActive={activeTab === 'shared'}
-                  searchQuery={searchQuery}
+                  searchQuery={debouncedSearchQuery}
                   onToast={showToast}
                   onSelectUser={(creator) => {
                     if (creator?.username) {
@@ -521,7 +551,7 @@ function MainContent() {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="relative z-0 shrink-0 py-8 px-4 sm:px-6 font-mono text-xs text-zinc-500 bg-[#08090C]/40 backdrop-blur-md border-t border-white/[0.08] mt-auto">
+      <footer className="relative z-0 shrink-0 py-8 px-4 sm:px-6 font-mono text-xs text-zinc-500 bg-[#08090C]/90 border-t border-white/[0.08] mt-auto">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap justify-center sm:justify-start">
             <button
@@ -546,51 +576,61 @@ function MainContent() {
           </div>
         </div>
       </footer>
-        </>
+        </Suspense>
       )}
 
-      {/* Modals */}
-      <AddRecommendationModal
-        isOpen={isAddModalOpen}
-        initialPrivate={addModalInitialPrivate}
-        initialCategory={addModalInitialCategory}
-        onSuccess={handleAddSuccess}
-        onClose={() => setIsAddModalOpen(false)}
-      />
+      {/* Modals (lazy-loaded on demand) */}
+      <Suspense fallback={null}>
+        {isAddModalOpen && (
+          <AddRecommendationModal
+            isOpen={isAddModalOpen}
+            initialPrivate={addModalInitialPrivate}
+            initialCategory={addModalInitialCategory}
+            onSuccess={handleAddSuccess}
+            onClose={() => setIsAddModalOpen(false)}
+          />
+        )}
 
-      <SettingsModal
-        key={profile?.id ? `${profile.id}-${profile.username}` : 'settings-modal'}
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-      />
+        {isSettingsModalOpen && (
+          <SettingsModal
+            key={profile?.id ? `${profile.id}-${profile.username}` : 'settings-modal'}
+            isOpen={isSettingsModalOpen}
+            onClose={() => setIsSettingsModalOpen(false)}
+          />
+        )}
 
-      <ShareRecommendationModal
-        isOpen={isShareModalOpen}
-        item={sharingItem}
-        onClose={() => {
-          setIsShareModalOpen(false)
-          setSharingItem(null)
-        }}
-        onShareSuccess={({ count, itemTitle, isPrivate }) => {
-          showToast({
-            message: isPrivate
-              ? `E2EE: Shared "${itemTitle}" securely with ${count} friend${count === 1 ? '' : 's'}!`
-              : `Shared "${itemTitle}" with ${count} friend${count === 1 ? '' : 's'}!`
-          })
-        }}
-      />
+        {isShareModalOpen && (
+          <ShareRecommendationModal
+            isOpen={isShareModalOpen}
+            item={sharingItem}
+            onClose={() => {
+              setIsShareModalOpen(false)
+              setSharingItem(null)
+            }}
+            onShareSuccess={({ count, itemTitle, isPrivate }) => {
+              showToast({
+                message: isPrivate
+                  ? `E2EE: Shared "${itemTitle}" securely with ${count} friend${count === 1 ? '' : 's'}!`
+                  : `Shared "${itemTitle}" with ${count} friend${count === 1 ? '' : 's'}!`
+              })
+            }}
+          />
+        )}
 
-      <FriendsModal
-        isOpen={isFriendsModalOpen}
-        onClose={() => setIsFriendsModalOpen(false)}
-        onToast={showToast}
-        onSelectUser={(u) => {
-          setIsFriendsModalOpen(false)
-          if (u?.username) {
-            navigate(`/u/${u.username}`)
-          }
-        }}
-      />
+        {isFriendsModalOpen && (
+          <FriendsModal
+            isOpen={isFriendsModalOpen}
+            onClose={() => setIsFriendsModalOpen(false)}
+            onToast={showToast}
+            onSelectUser={(u) => {
+              setIsFriendsModalOpen(false)
+              if (u?.username) {
+                navigate(`/u/${u.username}`)
+              }
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* Floating Toast Notification Banner */}
       {toast && (
@@ -635,15 +675,56 @@ function MainContent() {
   )
 }
 
+// Catches lazy-chunk load failures or runtime render errors
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error) {
+    console.error('App render error:', error)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#08090C] text-[#F3F4F6] flex items-center justify-center p-6 font-body">
+          <div className="max-w-sm w-full rounded-2xl bg-[#121212] border border-white/[0.1] p-6 text-center space-y-4">
+            <h2 className="font-display text-lg font-bold text-white">Something went wrong</h2>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              A page module failed to load. Check your connection and reload.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 rounded-full bg-white text-black hover:bg-zinc-200 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Reload app
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 // Root application component wrapping auth and item providers
 export default function App() {
   return (
-    <AuthProvider>
-      <ItemProvider>
-        <FriendProvider>
-          <MainContent />
-        </FriendProvider>
-      </ItemProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <ItemProvider>
+          <FriendProvider>
+            <MainContent />
+          </FriendProvider>
+        </ItemProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }

@@ -86,7 +86,7 @@ export default function AtmosphereBackground() {
         >
           {/* Top-Left Crimson Velvet Flare*/}
           <div
-            className="absolute -top-32 -left-20 w-[550px] h-[550px] rounded-full blur-[30px] animate-dusk"
+            className="absolute -top-32 -left-20 w-[550px] h-[550px] rounded-full"
             style={{
               background:
                 'radial-gradient(circle, rgba(244, 63, 94, 0.40) 0%, rgba(225, 29, 72, 0.18) 35%, rgba(225, 29, 72, 0.05) 60%, transparent 80%)',
@@ -96,7 +96,7 @@ export default function AtmosphereBackground() {
 
           {/* Right Dusk Amber Flare */}
           <div
-            className="absolute top-1/4 -right-24 w-[500px] h-[500px] rounded-full blur-[30px] animate-dusk"
+            className="absolute top-1/4 -right-24 w-[500px] h-[500px] rounded-full"
             style={{
               background:
                 'radial-gradient(circle, rgba(245, 158, 11, 0.30) 0%, rgba(217, 119, 6, 0.12) 35%, rgba(217, 119, 6, 0.03) 60%, transparent 80%)',
@@ -107,7 +107,7 @@ export default function AtmosphereBackground() {
 
           {/* Bottom Rose Velvet Pool */}
           <div
-            className="absolute -bottom-36 left-1/3 w-[600px] h-[450px] rounded-full blur-[30px] animate-dusk"
+            className="absolute -bottom-36 left-1/3 w-[600px] h-[450px] rounded-full"
             style={{
               background:
                 'radial-gradient(circle, rgba(244, 63, 94, 0.22) 0%, rgba(244, 63, 94, 0.08) 35%, transparent 75%)',

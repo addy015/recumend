@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+} from "react";
 import {
   Bookmark,
   Edit3,
@@ -18,12 +24,16 @@ import {
   ChevronsUp,
   ChevronsDown,
   Check,
-  Download
+  Download,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useItems } from "../context/ItemContext";
 import { CATEGORIES, getCategoryBadgeClass } from "../constants/categories";
-import { getSafeExternalLink, getAvatarUrl } from "../lib/avatar";
+import {
+  getSafeExternalLink,
+  getAvatarUrl,
+  openSafeExternalLink,
+} from "../lib/avatar";
 import { registerBackHandler } from "../lib/backButtonHandler";
 import CategoryFilter from "./CategoryFilter";
 import EditRecommendationModal from "./EditRecommendationModal";
@@ -36,7 +46,7 @@ export default function MyRecommendations({
   searchQuery = "",
   onOpenShare,
   onSelectUser,
-  onToast
+  onToast,
 }) {
   const { user, profile } = useAuth();
   const {
@@ -51,7 +61,7 @@ export default function MyRecommendations({
     toggleWatched,
     isWatched,
     watchOrders = { created: [], upvoted: [], private: [] },
-    saveOrder
+    saveOrder,
   } = useItems();
 
   // Active sub-tab ('created' | 'upvoted' | 'private')
@@ -76,8 +86,8 @@ export default function MyRecommendations({
     if (typeof window !== "undefined") {
       setIsTouchDevice(
         "ontouchstart" in window ||
-        navigator.maxTouchPoints > 0 ||
-        window.matchMedia("(pointer: coarse)").matches
+          navigator.maxTouchPoints > 0 ||
+          window.matchMedia("(pointer: coarse)").matches,
       );
     }
   }, []);
@@ -100,58 +110,64 @@ export default function MyRecommendations({
 
   // Sorter: Newly added items (not yet in saved watch order) ALWAYS land at the very top (sorted newest first),
   // followed by custom watch order items (persisting user's drag / move positions).
-  const sortWithWatchOrder = useCallback((itemsList, tabKey) => {
-    const order = watchOrders[tabKey] || [];
-    if (!order.length) {
+  const sortWithWatchOrder = useCallback(
+    (itemsList, tabKey) => {
+      const order = watchOrders[tabKey] || [];
+      if (!order.length) {
+        return [...itemsList].sort((a, b) => {
+          const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          if (dateB !== dateA) return dateB - dateA;
+          return String(a.id || "").localeCompare(String(b.id || ""));
+        });
+      }
+
+      const orderMap = new Map(order.map((id, index) => [id, index]));
+
       return [...itemsList].sort((a, b) => {
+        const hasA = orderMap.has(a.id);
+        const hasB = orderMap.has(b.id);
+
+        // New items (not yet in saved watch order) ALWAYS take precedence at the top
+        if (!hasA && hasB) return -1;
+        if (hasA && !hasB) return 1;
+
+        // If both are new items, sort newest first
+        if (!hasA && !hasB) {
+          const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          if (dateB !== dateA) return dateB - dateA;
+          return String(a.id || "").localeCompare(String(b.id || ""));
+        }
+
+        // If both are in saved watch order, sort by user's assigned position
+        const posA = orderMap.get(a.id);
+        const posB = orderMap.get(b.id);
+        if (posA !== posB) return posA - posB;
+
+        // Stable fallback
         const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
         if (dateB !== dateA) return dateB - dateA;
         return String(a.id || "").localeCompare(String(b.id || ""));
       });
-    }
-
-    const orderMap = new Map(order.map((id, index) => [id, index]));
-
-    return [...itemsList].sort((a, b) => {
-      const hasA = orderMap.has(a.id);
-      const hasB = orderMap.has(b.id);
-
-      // New items (not yet in saved watch order) ALWAYS take precedence at the top
-      if (!hasA && hasB) return -1;
-      if (hasA && !hasB) return 1;
-
-      // If both are new items, sort newest first
-      if (!hasA && !hasB) {
-        const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
-        if (dateB !== dateA) return dateB - dateA;
-        return String(a.id || "").localeCompare(String(b.id || ""));
-      }
-
-      // If both are in saved watch order, sort by user's assigned position
-      const posA = orderMap.get(a.id);
-      const posB = orderMap.get(b.id);
-      if (posA !== posB) return posA - posB;
-
-      // Stable fallback
-      const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
-      if (dateB !== dateA) return dateB - dateA;
-      return String(a.id || "").localeCompare(String(b.id || ""));
-    });
-  }, [watchOrders]);
+    },
+    [watchOrders],
+  );
 
   // Helper to get currently visible effective list for a sub-tab in exact display order
-  const getEffectiveList = useCallback((tabKey) => {
-    const baseItems =
-      tabKey === "created"
-        ? myItems
-        : tabKey === "upvoted"
-        ? upvotedItems
-        : myPrivateItems;
-    return sortWithWatchOrder(baseItems, tabKey);
-  }, [myItems, upvotedItems, myPrivateItems, sortWithWatchOrder]);
+  const getEffectiveList = useCallback(
+    (tabKey) => {
+      const baseItems =
+        tabKey === "created"
+          ? myItems
+          : tabKey === "upvoted"
+            ? upvotedItems
+            : myPrivateItems;
+      return sortWithWatchOrder(baseItems, tabKey);
+    },
+    [myItems, upvotedItems, myPrivateItems, sortWithWatchOrder],
+  );
 
   // Move item to top
   const handleMoveToTop = (tabKey, itemId) => {
@@ -220,7 +236,7 @@ export default function MyRecommendations({
         stopAutoScroll();
       }
     },
-    [startAutoScrollLoop, stopAutoScroll]
+    [startAutoScrollLoop, stopAutoScroll],
   );
 
   // Global window listener while dragging an item
@@ -322,7 +338,10 @@ export default function MyRecommendations({
       }
 
       // Safe clamp: keeps coordinates at least 75px away from status bar / camera notch / dynamic island
-      const safeY = Math.max(75, Math.min(window.innerHeight - 75, touch.clientY));
+      const safeY = Math.max(
+        75,
+        Math.min(window.innerHeight - 75, touch.clientY),
+      );
       handleAutoScroll(safeY);
 
       // Hit-test target card
@@ -355,7 +374,12 @@ export default function MyRecommendations({
         }
       }
 
-      touchStateRef.current = { active: false, tabKey: null, draggedId: null, overId: null };
+      touchStateRef.current = {
+        active: false,
+        tabKey: null,
+        draggedId: null,
+        overId: null,
+      };
       setDraggedItemId(null);
       setDragOverItemId(null);
     };
@@ -363,7 +387,12 @@ export default function MyRecommendations({
     const onWindowTouchCancel = () => {
       if (!touchStateRef.current.active) return;
       stopAutoScroll();
-      touchStateRef.current = { active: false, tabKey: null, draggedId: null, overId: null };
+      touchStateRef.current = {
+        active: false,
+        tabKey: null,
+        draggedId: null,
+        overId: null,
+      };
       setDraggedItemId(null);
       setDragOverItemId(null);
     };
@@ -378,6 +407,19 @@ export default function MyRecommendations({
       window.removeEventListener("touchcancel", onWindowTouchCancel);
     };
   }, [handleAutoScroll, stopAutoScroll, getEffectiveList, saveOrder, onToast]);
+
+  // Lock background scroll while any local modal is open
+  useEffect(() => {
+    const hasModal = Boolean(
+      editingItem || deleteConfirmItem || privacyModalItem || isExportModalOpen,
+    );
+    if (!hasModal || typeof document === "undefined") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [editingItem, deleteConfirmItem, privacyModalItem, isExportModalOpen]);
 
   // Register open local modals/menus with Android hardware back-button stack (LIFO)
   useEffect(() => {
@@ -443,7 +485,6 @@ export default function MyRecommendations({
     }
   }, [activeTab, myPrivateItems.length, refreshPrivateItems]);
 
-
   // Filter created public items by category, search query, and watched filter
   const filteredCreatedItems = useMemo(() => {
     let result = [...myItems];
@@ -463,16 +504,36 @@ export default function MyRecommendations({
       result = result.filter((item) => {
         const matchTitle = (item.title || "").toLowerCase().includes(q);
         const matchCategory = (item.category || "").toLowerCase().includes(q);
-        const matchCustomCat = (item.metadata?.custom_category || "").toLowerCase().includes(q);
+        const matchCustomCat = (item.metadata?.custom_category || "")
+          .toLowerCase()
+          .includes(q);
         const matchNote = (item.metadata?.note || "").toLowerCase().includes(q);
-        const matchAuthor = (item.metadata?.author || "").toLowerCase().includes(q);
-        const matchPlatform = (item.metadata?.platform || "").toLowerCase().includes(q);
-        return matchTitle || matchCategory || matchCustomCat || matchNote || matchAuthor || matchPlatform;
+        const matchAuthor = (item.metadata?.author || "")
+          .toLowerCase()
+          .includes(q);
+        const matchPlatform = (item.metadata?.platform || "")
+          .toLowerCase()
+          .includes(q);
+        return (
+          matchTitle ||
+          matchCategory ||
+          matchCustomCat ||
+          matchNote ||
+          matchAuthor ||
+          matchPlatform
+        );
       });
     }
 
     return sortWithWatchOrder(result, "created");
-  }, [myItems, createdCategory, watchedFilter, isWatched, searchQuery, sortWithWatchOrder]);
+  }, [
+    myItems,
+    createdCategory,
+    watchedFilter,
+    isWatched,
+    searchQuery,
+    sortWithWatchOrder,
+  ]);
 
   // Filter upvoted items by category, search query, and watched filter
   const filteredUpvotedItems = useMemo(() => {
@@ -493,18 +554,40 @@ export default function MyRecommendations({
       result = result.filter((item) => {
         const matchTitle = (item.title || "").toLowerCase().includes(q);
         const matchCategory = (item.category || "").toLowerCase().includes(q);
-        const matchCustomCat = (item.metadata?.custom_category || "").toLowerCase().includes(q);
+        const matchCustomCat = (item.metadata?.custom_category || "")
+          .toLowerCase()
+          .includes(q);
         const matchNote = (item.metadata?.note || "").toLowerCase().includes(q);
-        const matchAuthor = (item.metadata?.author || "").toLowerCase().includes(q);
-        const matchPlatform = (item.metadata?.platform || "").toLowerCase().includes(q);
-        const matchCreator = (item.creator?.username || "").toLowerCase().includes(q) ||
+        const matchAuthor = (item.metadata?.author || "")
+          .toLowerCase()
+          .includes(q);
+        const matchPlatform = (item.metadata?.platform || "")
+          .toLowerCase()
+          .includes(q);
+        const matchCreator =
+          (item.creator?.username || "").toLowerCase().includes(q) ||
           (item.creator?.display_name || "").toLowerCase().includes(q);
-        return matchTitle || matchCategory || matchCustomCat || matchNote || matchAuthor || matchPlatform || matchCreator;
+        return (
+          matchTitle ||
+          matchCategory ||
+          matchCustomCat ||
+          matchNote ||
+          matchAuthor ||
+          matchPlatform ||
+          matchCreator
+        );
       });
     }
 
     return sortWithWatchOrder(result, "upvoted");
-  }, [upvotedItems, upvotedCategory, watchedFilter, isWatched, searchQuery, sortWithWatchOrder]);
+  }, [
+    upvotedItems,
+    upvotedCategory,
+    watchedFilter,
+    isWatched,
+    searchQuery,
+    sortWithWatchOrder,
+  ]);
 
   // Filter private vault items by category, search query, and watched filter
   const filteredPrivateItems = useMemo(() => {
@@ -542,7 +625,14 @@ export default function MyRecommendations({
     }
 
     return sortWithWatchOrder(result, "private");
-  }, [myPrivateItems, vaultCategory, watchedFilter, isWatched, searchQuery, sortWithWatchOrder]);
+  }, [
+    myPrivateItems,
+    vaultCategory,
+    watchedFilter,
+    isWatched,
+    searchQuery,
+    sortWithWatchOrder,
+  ]);
 
   // Permanently delete a recommendation created by this user
   const handleDelete = async (itemId) => {
@@ -584,7 +674,8 @@ export default function MyRecommendations({
             <span>Vault & Curation</span>
           </h2>
           <p className="text-xs text-zinc-500 font-mono mt-1">
-            Personal recommendations, private encrypted vault, and community endorsements.
+            Personal recommendations, private encrypted vault, and community
+            endorsements.
           </p>
         </div>
 
@@ -651,13 +742,13 @@ export default function MyRecommendations({
           }`}
         >
           <span>Created (Public)</span>
-          <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
+          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
             activeTab === "created"
               ? "bg-white/20 text-white font-bold"
               : "bg-white/10 text-white"
           }`}>
             {myItems.length}
-          </span>
+          </span> */}
         </button>
 
         <button
@@ -669,15 +760,17 @@ export default function MyRecommendations({
               : "border-transparent text-white font-medium hover:opacity-80"
           }`}
         >
-          <Heart className={`w-3.5 h-3.5 ${activeTab === "upvoted" ? "text-rose-500 fill-rose-500" : "text-rose-400 fill-rose-400/20"}`} />
+          <Heart
+            className={`w-3.5 h-3.5 ${activeTab === "upvoted" ? "text-rose-500 fill-rose-500" : "text-rose-400 fill-rose-400/20"}`}
+          />
           <span>Upvoted</span>
-          <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
+          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
             activeTab === "upvoted"
               ? "bg-white/20 text-white font-bold"
               : "bg-white/10 text-white"
           }`}>
             {upvotedItems.length}
-          </span>
+          </span> */}
         </button>
 
         <button
@@ -691,13 +784,13 @@ export default function MyRecommendations({
         >
           <Lock className="w-3.5 h-3.5 text-emerald-400" />
           <span>Private Vault</span>
-          <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/[0.1] ${
+          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/[0.1] ${
             activeTab === "private"
               ? "bg-white/20 text-white font-bold"
               : "bg-white/10 text-white"
           }`}>
             {myPrivateItems.length}
-          </span>
+          </span> */}
         </button>
       </div>
 
@@ -744,8 +837,8 @@ export default function MyRecommendations({
             {activeTab === "created"
               ? `${filteredCreatedItems.length} recommendations`
               : activeTab === "upvoted"
-              ? `${filteredUpvotedItems.length} recommendations`
-              : `${filteredPrivateItems.length} recommendations`}
+                ? `${filteredUpvotedItems.length} recommendations`
+                : `${filteredPrivateItems.length} recommendations`}
           </span>
         </div>
 
@@ -782,7 +875,8 @@ export default function MyRecommendations({
                 You haven't added any public recommendations yet
               </p>
               <p className="text-xs text-zinc-500 max-w-sm mx-auto leading-relaxed">
-                Recommend your favorite movies, anime, books, or games to place them on the community leaderboard.
+                Recommend your favorite movies, anime, books, or games to place
+                them on the community leaderboard.
               </p>
             </div>
             <button
@@ -790,7 +884,8 @@ export default function MyRecommendations({
               onClick={() =>
                 onOpenAddModal?.({
                   isPrivate: false,
-                  category: createdCategory !== "all" ? createdCategory : "movie",
+                  category:
+                    createdCategory !== "all" ? createdCategory : "movie",
                 })
               }
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-zinc-200 text-black text-xs font-semibold rounded-full transition-all active:scale-95 cursor-pointer min-h-[40px]"
@@ -835,12 +930,16 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "created", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
-                    isItemWatched ? "opacity-50 hover:opacity-75" : "opacity-100"
+                    isItemWatched
+                      ? "opacity-50 hover:opacity-75"
+                      : "opacity-100"
                   } ${dragOverItemId === item.id ? "border-amber-400/60 shadow-lg" : ""} ${
-                    draggedItemId === item.id ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40" : ""
+                    draggedItemId === item.id
+                      ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40"
+                      : ""
                   }`}
                 >
                   <div className="flex items-start gap-2.5 flex-1 min-w-0">
@@ -848,32 +947,47 @@ export default function MyRecommendations({
                     <div
                       className="shrink-0 pt-1 text-zinc-500 hover:text-zinc-300 active:text-amber-400 cursor-grab active:cursor-grabbing p-1.5 -ml-1 transition-colors select-none touch-none"
                       aria-label="Drag to reorder"
-                      onTouchStart={(e) => handleTouchDragStart(e, item.id, "created")}
+                      onTouchStart={(e) =>
+                        handleTouchDragStart(e, item.id, "created")
+                      }
                     >
                       <GripVertical className="w-4 h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-zinc-500">
-                        <span className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}>
-                          {item.category === "other" && item.metadata?.custom_category
+                        <span
+                          className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}
+                        >
+                          {item.category === "other" &&
+                          item.metadata?.custom_category
                             ? item.metadata.custom_category
-                            : CATEGORIES.find((c) => c.id === item.category)?.label || item.category}
+                            : CATEGORIES.find((c) => c.id === item.category)
+                                ?.label || item.category}
                         </span>
-                        {item.metadata?.year && <span>{item.metadata.year}</span>}
+                        {item.metadata?.year && (
+                          <span>{item.metadata.year}</span>
+                        )}
                         {item.metadata?.author && (
                           <span className="truncate">
-                            by <strong className="text-zinc-300">{item.metadata.author}</strong>
+                            by{" "}
+                            <strong className="text-zinc-300">
+                              {item.metadata.author}
+                            </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && <span>• {item.metadata.platform}</span>}
+                        {item.metadata?.platform && (
+                          <span>• {item.metadata.platform}</span>
+                        )}
                       </div>
 
-                      <h3 className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
-                        isItemWatched
-                          ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
-                          : "text-white"
-                      }`}>
+                      <h3
+                        className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
+                          isItemWatched
+                            ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
+                            : "text-white"
+                        }`}
+                      >
                         {item.title}
                       </h3>
 
@@ -886,6 +1000,9 @@ export default function MyRecommendations({
                           href={getSafeExternalLink(item.metadata.channel_link)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) =>
+                            openSafeExternalLink(e, item.metadata.channel_link)
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >
                           <span>Visit Link</span>
@@ -898,7 +1015,8 @@ export default function MyRecommendations({
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-stretch sm:self-center justify-between sm:justify-start pt-2 sm:pt-0 border-t border-white/[0.06] sm:border-t-0">
                     <div className="flex items-center gap-1 sm:hidden">
                       <span className="text-[11px] font-mono text-zinc-500">
-                        {item.recommend_count} {item.recommend_count === 1 ? "rec" : "recs"}
+                        {item.recommend_count}{" "}
+                        {item.recommend_count === 1 ? "rec" : "recs"}
                       </span>
                     </div>
 
@@ -912,7 +1030,11 @@ export default function MyRecommendations({
                             ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
                             : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] text-zinc-400 hover:text-zinc-200"
                         }`}
-                        aria-label={isItemWatched ? "Mark as unwatched" : "Mark as watched"}
+                        aria-label={
+                          isItemWatched
+                            ? "Mark as unwatched"
+                            : "Mark as watched"
+                        }
                       >
                         <span
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors ${
@@ -921,7 +1043,9 @@ export default function MyRecommendations({
                               : "border-zinc-500 bg-transparent"
                           }`}
                         >
-                          {isItemWatched && <Check className="w-3 h-3 stroke-[3]" />}
+                          {isItemWatched && (
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          )}
                         </span>
                         <span className="text-[11px] font-mono hidden sm:inline">
                           {isItemWatched ? "Watched" : "Watch"}
@@ -940,10 +1064,15 @@ export default function MyRecommendations({
                       </button>
 
                       {/* 3-Dots Dropdown Menu */}
-                      <div className={`relative ${isMenuActive ? "z-40" : ""}`} data-card-menu>
+                      <div
+                        className={`relative ${isMenuActive ? "z-40" : ""}`}
+                        data-card-menu
+                      >
                         <button
                           type="button"
-                          onClick={() => setActiveMenuId(isMenuActive ? null : item.id)}
+                          onClick={() =>
+                            setActiveMenuId(isMenuActive ? null : item.id)
+                          }
                           className="p-2.5 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.1] rounded-xl cursor-pointer min-h-[40px] flex items-center justify-center transition-colors"
                           aria-label="More options"
                         >
@@ -1066,12 +1195,16 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "upvoted", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
-                    isItemWatched ? "opacity-50 hover:opacity-75" : "opacity-100"
+                    isItemWatched
+                      ? "opacity-50 hover:opacity-75"
+                      : "opacity-100"
                   } ${dragOverItemId === item.id ? "border-amber-400/60 shadow-lg" : ""} ${
-                    draggedItemId === item.id ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40" : ""
+                    draggedItemId === item.id
+                      ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40"
+                      : ""
                   }`}
                 >
                   <div className="flex items-start gap-2.5 flex-1 min-w-0">
@@ -1079,40 +1212,67 @@ export default function MyRecommendations({
                     <div
                       className="shrink-0 pt-1 text-zinc-500 hover:text-zinc-300 active:text-amber-400 cursor-grab active:cursor-grabbing p-1.5 -ml-1 transition-colors select-none touch-none"
                       aria-label="Drag to reorder"
-                      onTouchStart={(e) => handleTouchDragStart(e, item.id, "upvoted")}
+                      onTouchStart={(e) =>
+                        handleTouchDragStart(e, item.id, "upvoted")
+                      }
                     >
                       <GripVertical className="w-4 h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-zinc-500">
-                        <span className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}>
-                          {item.category === "other" && item.metadata?.custom_category
+                        <span
+                          className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}
+                        >
+                          {item.category === "other" &&
+                          item.metadata?.custom_category
                             ? item.metadata.custom_category
-                            : CATEGORIES.find((c) => c.id === item.category)?.label || item.category}
+                            : CATEGORIES.find((c) => c.id === item.category)
+                                ?.label || item.category}
                         </span>
-                        {item.metadata?.year && <span>{item.metadata.year}</span>}
+                        {item.metadata?.year && (
+                          <span>{item.metadata.year}</span>
+                        )}
                         {item.metadata?.author && (
                           <span className="truncate">
-                            by <strong className="text-zinc-300">{item.metadata.author}</strong>
+                            by{" "}
+                            <strong className="text-zinc-300">
+                              {item.metadata.author}
+                            </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && <span>• {item.metadata.platform}</span>}
+                        {item.metadata?.platform && (
+                          <span>• {item.metadata.platform}</span>
+                        )}
                         {item.creator?.username && (
                           <span className="hidden sm:inline-flex items-center gap-1.5">
                             <span>•</span>
                             <button
                               type="button"
-                              onClick={() => onSelectUser ? onSelectUser(item.creator) : window.location.assign(`/u/${item.creator.username}`)}
+                              onClick={() =>
+                                onSelectUser
+                                  ? onSelectUser(item.creator)
+                                  : window.location.assign(
+                                      `/u/${item.creator.username}`,
+                                    )
+                              }
                               className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
                               aria-label={`View @${item.creator.username}'s profile`}
                             >
                               <img
-                                src={getAvatarUrl(item.creator.avatar_url, item.creator.display_name || item.creator.username)}
+                                src={getAvatarUrl(
+                                  item.creator.avatar_url,
+                                  item.creator.display_name ||
+                                    item.creator.username,
+                                )}
                                 alt=""
                                 className="w-3.5 h-3.5 object-cover rounded-full shrink-0"
                                 onError={(e) => {
-                                  e.currentTarget.src = getAvatarUrl(null, item.creator.display_name || item.creator.username);
+                                  e.currentTarget.src = getAvatarUrl(
+                                    null,
+                                    item.creator.display_name ||
+                                      item.creator.username,
+                                  );
                                 }}
                               />
                               <span>@{item.creator.username}</span>
@@ -1121,11 +1281,13 @@ export default function MyRecommendations({
                         )}
                       </div>
 
-                      <h3 className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
-                        isItemWatched
-                          ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
-                          : "text-white"
-                      }`}>
+                      <h3
+                        className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
+                          isItemWatched
+                            ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
+                            : "text-white"
+                        }`}
+                      >
                         {item.title}
                       </h3>
 
@@ -1138,6 +1300,9 @@ export default function MyRecommendations({
                           href={getSafeExternalLink(item.metadata.channel_link)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) =>
+                            openSafeExternalLink(e, item.metadata.channel_link)
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >
                           <span>Visit Link</span>
@@ -1152,16 +1317,30 @@ export default function MyRecommendations({
                       {item.creator?.username && (
                         <button
                           type="button"
-                          onClick={() => onSelectUser ? onSelectUser(item.creator) : window.location.assign(`/u/${item.creator.username}`)}
+                          onClick={() =>
+                            onSelectUser
+                              ? onSelectUser(item.creator)
+                              : window.location.assign(
+                                  `/u/${item.creator.username}`,
+                                )
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
                           aria-label={`View @${item.creator.username}'s profile`}
                         >
                           <img
-                            src={getAvatarUrl(item.creator.avatar_url, item.creator.display_name || item.creator.username)}
+                            src={getAvatarUrl(
+                              item.creator.avatar_url,
+                              item.creator.display_name ||
+                                item.creator.username,
+                            )}
                             alt=""
                             className="w-3.5 h-3.5 object-cover rounded-full shrink-0"
                             onError={(e) => {
-                              e.currentTarget.src = getAvatarUrl(null, item.creator.display_name || item.creator.username);
+                              e.currentTarget.src = getAvatarUrl(
+                                null,
+                                item.creator.display_name ||
+                                  item.creator.username,
+                              );
                             }}
                           />
                           <span>@{item.creator.username}</span>
@@ -1179,7 +1358,11 @@ export default function MyRecommendations({
                             ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
                             : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] text-zinc-400 hover:text-zinc-200"
                         }`}
-                        aria-label={isItemWatched ? "Mark as unwatched" : "Mark as watched"}
+                        aria-label={
+                          isItemWatched
+                            ? "Mark as unwatched"
+                            : "Mark as watched"
+                        }
                       >
                         <span
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors ${
@@ -1188,7 +1371,9 @@ export default function MyRecommendations({
                               : "border-zinc-500 bg-transparent"
                           }`}
                         >
-                          {isItemWatched && <Check className="w-3 h-3 stroke-[3]" />}
+                          {isItemWatched && (
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          )}
                         </span>
                         <span className="text-[11px] font-mono hidden sm:inline">
                           {isItemWatched ? "Watched" : "Watch"}
@@ -1214,14 +1399,21 @@ export default function MyRecommendations({
                         aria-label="Remove upvote"
                       >
                         <ArrowBigUp className="w-4 h-4 fill-black stroke-black shrink-0" />
-                        <span className="font-bold tabular-nums">{item.recommend_count}</span>
+                        <span className="font-bold tabular-nums">
+                          {item.recommend_count}
+                        </span>
                       </button>
 
                       {/* 3-Dots Dropdown Menu */}
-                      <div className={`relative ${isMenuActive ? "z-40" : ""}`} data-card-menu>
+                      <div
+                        className={`relative ${isMenuActive ? "z-40" : ""}`}
+                        data-card-menu
+                      >
                         <button
                           type="button"
-                          onClick={() => setActiveMenuId(isMenuActive ? null : item.id)}
+                          onClick={() =>
+                            setActiveMenuId(isMenuActive ? null : item.id)
+                          }
                           className="p-2.5 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.1] rounded-xl cursor-pointer min-h-[40px] flex items-center justify-center transition-colors"
                           aria-label="More options"
                         >
@@ -1347,12 +1539,16 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "private", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
-                    isItemWatched ? "opacity-50 hover:opacity-75" : "opacity-100"
+                    isItemWatched
+                      ? "opacity-50 hover:opacity-75"
+                      : "opacity-100"
                   } ${dragOverItemId === item.id ? "border-amber-400/60 shadow-lg" : ""} ${
-                    draggedItemId === item.id ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40" : ""
+                    draggedItemId === item.id
+                      ? "opacity-40 scale-[0.99] ring-1 ring-amber-400/40"
+                      : ""
                   }`}
                 >
                   <div className="flex items-start gap-2.5 flex-1 min-w-0">
@@ -1360,32 +1556,47 @@ export default function MyRecommendations({
                     <div
                       className="shrink-0 pt-1 text-zinc-500 hover:text-zinc-300 active:text-amber-400 cursor-grab active:cursor-grabbing p-1.5 -ml-1 transition-colors select-none touch-none"
                       aria-label="Drag to reorder"
-                      onTouchStart={(e) => handleTouchDragStart(e, item.id, "private")}
+                      onTouchStart={(e) =>
+                        handleTouchDragStart(e, item.id, "private")
+                      }
                     >
                       <GripVertical className="w-4 h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-zinc-500">
-                        <span className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}>
-                          {item.category === "other" && item.metadata?.custom_category
+                        <span
+                          className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-md font-medium border ${getCategoryBadgeClass(item.category)}`}
+                        >
+                          {item.category === "other" &&
+                          item.metadata?.custom_category
                             ? item.metadata.custom_category
-                            : CATEGORIES.find((c) => c.id === item.category)?.label || item.category}
+                            : CATEGORIES.find((c) => c.id === item.category)
+                                ?.label || item.category}
                         </span>
-                        {item.metadata?.year && <span>{item.metadata.year}</span>}
+                        {item.metadata?.year && (
+                          <span>{item.metadata.year}</span>
+                        )}
                         {item.metadata?.author && (
                           <span className="truncate">
-                            by <strong className="text-zinc-300">{item.metadata.author}</strong>
+                            by{" "}
+                            <strong className="text-zinc-300">
+                              {item.metadata.author}
+                            </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && <span>• {item.metadata.platform}</span>}
+                        {item.metadata?.platform && (
+                          <span>• {item.metadata.platform}</span>
+                        )}
                       </div>
 
-                      <h3 className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
-                        isItemWatched
-                          ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
-                          : "text-white"
-                      }`}>
+                      <h3
+                        className={`font-display font-bold text-sm sm:text-base break-words line-clamp-2 transition-colors duration-75 ${
+                          isItemWatched
+                            ? "text-zinc-500 line-through decoration-zinc-500/80 decoration-2"
+                            : "text-white"
+                        }`}
+                      >
                         {item.title}
                       </h3>
 
@@ -1398,6 +1609,9 @@ export default function MyRecommendations({
                           href={getSafeExternalLink(item.metadata.channel_link)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) =>
+                            openSafeExternalLink(e, item.metadata.channel_link)
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >
                           <span>Visit Link</span>
@@ -1427,7 +1641,11 @@ export default function MyRecommendations({
                             ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
                             : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] text-zinc-400 hover:text-zinc-200"
                         }`}
-                        aria-label={isItemWatched ? "Mark as unwatched" : "Mark as watched"}
+                        aria-label={
+                          isItemWatched
+                            ? "Mark as unwatched"
+                            : "Mark as watched"
+                        }
                       >
                         <span
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors ${
@@ -1436,7 +1654,9 @@ export default function MyRecommendations({
                               : "border-zinc-500 bg-transparent"
                           }`}
                         >
-                          {isItemWatched && <Check className="w-3 h-3 stroke-[3]" />}
+                          {isItemWatched && (
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          )}
                         </span>
                         <span className="text-[11px] font-mono hidden sm:inline">
                           {isItemWatched ? "Watched" : "Watch"}
@@ -1446,10 +1666,18 @@ export default function MyRecommendations({
                       {/* Share Button */}
                       <button
                         type="button"
-                        disabled={!(item._isDecrypted || (item.title && item.title !== "[Encrypted Item]"))}
+                        disabled={
+                          !(
+                            item._isDecrypted ||
+                            (item.title && item.title !== "[Encrypted Item]")
+                          )
+                        }
                         onClick={() => onOpenShare?.(item)}
                         className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border rounded-xl min-h-[40px] ${
-                          !(item._isDecrypted || (item.title && item.title !== "[Encrypted Item]"))
+                          !(
+                            item._isDecrypted ||
+                            (item.title && item.title !== "[Encrypted Item]")
+                          )
                             ? "bg-white/[0.02] text-zinc-600 border-white/[0.04] cursor-not-allowed"
                             : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border-white/[0.1] cursor-pointer"
                         }`}
@@ -1460,94 +1688,107 @@ export default function MyRecommendations({
                       </button>
 
                       {/* 3-Dots Dropdown Menu */}
-                    <div className={`relative ${isMenuActive ? "z-40" : ""}`} data-card-menu>
-                      <button
-                        type="button"
-                        disabled={!(item._isDecrypted || (item.title && item.title !== "[Encrypted Item]"))}
-                        onClick={() => setActiveMenuId(isMenuActive ? null : item.id)}
-                        className={`p-2.5 border rounded-xl min-h-[40px] flex items-center justify-center transition-colors ${
-                          !(item._isDecrypted || (item.title && item.title !== "[Encrypted Item]"))
-                            ? "bg-white/[0.02] text-zinc-600 border-white/[0.04] cursor-not-allowed"
-                            : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border-white/[0.1] cursor-pointer"
-                        }`}
-                        aria-label="More options"
+                      <div
+                        className={`relative ${isMenuActive ? "z-40" : ""}`}
+                        data-card-menu
                       >
-                        <MoreVertical className="w-4 h-4 text-zinc-400" />
-                      </button>
+                        <button
+                          type="button"
+                          disabled={
+                            !(
+                              item._isDecrypted ||
+                              (item.title && item.title !== "[Encrypted Item]")
+                            )
+                          }
+                          onClick={() =>
+                            setActiveMenuId(isMenuActive ? null : item.id)
+                          }
+                          className={`p-2.5 border rounded-xl min-h-[40px] flex items-center justify-center transition-colors ${
+                            !(
+                              item._isDecrypted ||
+                              (item.title && item.title !== "[Encrypted Item]")
+                            )
+                              ? "bg-white/[0.02] text-zinc-600 border-white/[0.04] cursor-not-allowed"
+                              : "bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border-white/[0.1] cursor-pointer"
+                          }`}
+                          aria-label="More options"
+                        >
+                          <MoreVertical className="w-4 h-4 text-zinc-400" />
+                        </button>
 
-                      {isMenuActive && (
-                        <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
-                          {/* Move to Top */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              handleMoveToTop("private", item.id);
-                            }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
-                          >
-                            <ChevronsUp className="w-4 h-4 text-amber-400" />
-                            <span>Move to Top</span>
-                          </button>
-
-                          {/* Move to Bottom */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              handleMoveToBottom("private", item.id);
-                            }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
-                          >
-                            <ChevronsDown className="w-4 h-4 text-zinc-400" />
-                            <span>Move to Bottom</span>
-                          </button>
-
-                          <div className="border-t border-white/[0.08] pt-1 mt-1">
+                        {isMenuActive && (
+                          <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                            {/* Move to Top */}
                             <button
                               type="button"
                               onClick={() => {
                                 setActiveMenuId(null);
-                                setEditingItem(item);
+                                handleMoveToTop("private", item.id);
                               }}
                               className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
                             >
-                              <Edit3 className="w-4 h-4 text-zinc-400" />
-                              <span>Edit</span>
+                              <ChevronsUp className="w-4 h-4 text-amber-400" />
+                              <span>Move to Top</span>
                             </button>
 
+                            {/* Move to Bottom */}
                             <button
                               type="button"
                               onClick={() => {
                                 setActiveMenuId(null);
-                                setPrivacyModalItem(item);
+                                handleMoveToBottom("private", item.id);
                               }}
                               className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
                             >
-                              <Globe className="w-4 h-4 text-zinc-400" />
-                              <span>Make Public</span>
+                              <ChevronsDown className="w-4 h-4 text-zinc-400" />
+                              <span>Move to Bottom</span>
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                setDeleteConfirmItem(item);
-                              }}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              <span>Delete</span>
-                            </button>
+                            <div className="border-t border-white/[0.08] pt-1 mt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setEditingItem(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
+                              >
+                                <Edit3 className="w-4 h-4 text-zinc-400" />
+                                <span>Edit</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setPrivacyModalItem(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
+                              >
+                                <Globe className="w-4 h-4 text-zinc-400" />
+                                <span>Make Public</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setDeleteConfirmItem(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px]"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
           </div>
         )}
       </div>
@@ -1576,12 +1817,16 @@ export default function MyRecommendations({
       {/* Delete Confirmation Modal */}
       {deleteConfirmItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs animate-in fade-in duration-150"
           onMouseDown={(e) => {
             backdropMouseDownRef.current = e.target === e.currentTarget;
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && backdropMouseDownRef.current && !deletingId) {
+            if (
+              e.target === e.currentTarget &&
+              backdropMouseDownRef.current &&
+              !deletingId
+            ) {
               setDeleteConfirmItem(null);
             }
             backdropMouseDownRef.current = false;
@@ -1594,11 +1839,18 @@ export default function MyRecommendations({
             aria-labelledby="delete-dialog-title"
           >
             <div className="space-y-1">
-              <h3 id="delete-dialog-title" className="font-display font-bold text-base text-white">
+              <h3
+                id="delete-dialog-title"
+                className="font-display font-bold text-base text-white"
+              >
                 Delete Recommendation?
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Are you sure you want to delete <strong className="text-zinc-200">"{deleteConfirmItem.title}"</strong>? This action cannot be undone.
+                Are you sure you want to delete{" "}
+                <strong className="text-zinc-200">
+                  "{deleteConfirmItem.title}"
+                </strong>
+                ? This action cannot be undone.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -1616,7 +1868,9 @@ export default function MyRecommendations({
                 onClick={() => handleDelete(deleteConfirmItem.id)}
                 className="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                {deletingId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                {deletingId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : null}
                 <span>Delete</span>
               </button>
             </div>
@@ -1627,12 +1881,16 @@ export default function MyRecommendations({
       {/* Privacy Toggle Modal */}
       {privacyModalItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs animate-in fade-in duration-150"
           onMouseDown={(e) => {
             backdropMouseDownRef.current = e.target === e.currentTarget;
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && backdropMouseDownRef.current && !isTogglingPrivacy) {
+            if (
+              e.target === e.currentTarget &&
+              backdropMouseDownRef.current &&
+              !isTogglingPrivacy
+            ) {
               setPrivacyModalItem(null);
             }
             backdropMouseDownRef.current = false;
@@ -1645,7 +1903,10 @@ export default function MyRecommendations({
             aria-labelledby="privacy-dialog-title"
           >
             <div className="space-y-1">
-              <h3 id="privacy-dialog-title" className="font-display font-bold text-base text-white flex items-center gap-2">
+              <h3
+                id="privacy-dialog-title"
+                className="font-display font-bold text-base text-white flex items-center gap-2"
+              >
                 {privacyModalItem.is_private ? (
                   <>
                     <Globe className="w-4 h-4 text-amber-400" />
@@ -1679,7 +1940,9 @@ export default function MyRecommendations({
                 onClick={handleTogglePrivacyConfirm}
                 className="px-4 py-2 text-xs font-semibold bg-white text-black hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                {isTogglingPrivacy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                {isTogglingPrivacy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : null}
                 <span>Confirm</span>
               </button>
             </div>

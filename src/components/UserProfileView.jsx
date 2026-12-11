@@ -400,7 +400,7 @@ export default function UserProfileView({ username, onBack, onSelectUser, onOpen
       </div>
 
       {/* Profile Header Banner */}
-      <div className="bg-[#141414]/80 backdrop-blur-md border border-white/[0.08] rounded-2xl p-5 sm:p-6 space-y-4 sm:space-y-5">
+      <div className="bg-[#141414]/95 border border-white/[0.08] rounded-2xl p-5 sm:p-6 space-y-4 sm:space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 sm:gap-4.5 min-w-0">
             <img

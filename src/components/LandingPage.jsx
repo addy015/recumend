@@ -14,10 +14,14 @@ import {
   ArrowBigUp,
   Globe,
   ExternalLink,
+  Smartphone,
 } from "lucide-react";
 import { getAvatarUrl } from "../lib/avatar";
+import { useItems } from "../context/ItemContext";
+import { CATEGORIES, getCategoryBadgeClass } from "../constants/categories";
 
 const WEB_APP_URL = "https://recumend.vercel.app";
+const APK_RELEASES_URL = "https://github.com/addy015/recumend/releases/latest";
 
 export default function LandingPage({
   onBegin,
@@ -34,12 +38,15 @@ export default function LandingPage({
   isAuthenticating,
   loading,
 }) {
+  const {
+    items = [],
+    userRecs = new Set(),
+    toggleRecommend,
+    loading: itemsLoading,
+  } = useItems();
+  const topThreeItems = items.filter((it) => !it.is_private).slice(0, 3);
+
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [mockItems, setMockItems] = useState({
-    item1: { votes: 148, voted: false },
-    item2: { votes: 124, voted: false },
-    item3: { votes: 98, voted: false },
-  });
   const dropdownRef = useRef(null);
 
   // Close dropdown on outside click or Escape key
@@ -61,29 +68,17 @@ export default function LandingPage({
     };
   }, [dropdownOpen]);
 
-  const toggleMockVote = (key) => {
-    setMockItems((prev) => {
-      const current = prev[key];
-      const nextVoted = !current.voted;
-      return {
-        ...prev,
-        [key]: {
-          voted: nextVoted,
-          votes: nextVoted ? current.votes + 1 : current.votes - 1,
-        },
-      };
-    });
-  };
+  const isNativeApp = Capacitor.isNativePlatform();
 
-  // Open web version in system browser on Capacitor native apps
-  const handleOpenWebVersion = async (e) => {
-    if (Capacitor.isNativePlatform()) {
+  // Open external links in system browser on Capacitor native apps
+  const handleOpenExternal = (url) => async (e) => {
+    if (isNativeApp) {
       e.preventDefault();
       try {
-        await Browser.open({ url: WEB_APP_URL });
+        await Browser.open({ url });
       } catch (err) {
         console.warn("Failed to open external browser:", err);
-        window.open(WEB_APP_URL, "_blank", "noopener,noreferrer");
+        window.open(url, "_blank", "noopener,noreferrer");
       }
     }
   };
@@ -91,7 +86,7 @@ export default function LandingPage({
   return (
     <div className="flex-1 flex flex-col">
       {/* Top Header Bar */}
-      <header className="shrink-0 border-b border-white/[0.08] bg-[#08090C]/80 backdrop-blur-md sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]">
+      <header className="shrink-0 border-b border-white/[0.08] bg-[#08090C]/95 sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           {/* Logo with Ruby "REC" Dot */}
           <div
@@ -336,23 +331,41 @@ export default function LandingPage({
               </div>
 
               <div className="pt-1">
-                <p className="flex sm:inline-flex items-start gap-2.5 w-full sm:w-auto max-w-xl px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs sm:text-[13px] text-zinc-400 leading-relaxed">
-                  <Globe className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
-                  <span className="min-w-0">
-                    If you're using the app version of recumend, you can{" "}
-                    <a
-                      href={WEB_APP_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={handleOpenWebVersion}
-                      className="inline text-white hover:text-zinc-200 underline underline-offset-4 decoration-white/40 hover:decoration-white font-medium transition-colors"
-                    >
-                      click here to visit the web version
-                      <ExternalLink className="w-3 h-3 inline-block ml-1 align-text-bottom" />
-                    </a>{" "}
-                    too — use recumend across all your devices, whether web or app.
-                  </span>
-                </p>
+                {isNativeApp ? (
+                  <p className="flex items-start gap-2 text-xs sm:text-[13px] text-zinc-400 leading-relaxed max-w-xl">
+                    <Globe className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                    <span className="min-w-0">
+                      You can use 'recumend' across all your devices, try the
+                      web version:{" "}
+                      <a
+                        href={WEB_APP_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleOpenExternal(WEB_APP_URL)}
+                        className="inline text-zinc-200 hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-white font-medium transition-colors"
+                      >
+                        recumend.vercel.app
+                        <ExternalLink className="w-3 h-3 inline-block ml-1 align-text-bottom" />
+                      </a>
+                    </span>
+                  </p>
+                ) : (
+                  <p className="flex items-start gap-2 text-xs sm:text-[13px] text-zinc-400 leading-relaxed max-w-xl">
+                    <Smartphone className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                    <span className="min-w-0">
+                      Wanna try the APK for Android?{" "}
+                      <a
+                        href={APK_RELEASES_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline text-zinc-200 hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-white font-medium transition-colors"
+                      >
+                        Click here
+                        <ExternalLink className="w-3 h-3 inline-block ml-1 align-text-bottom" />
+                      </a>
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -360,144 +373,121 @@ export default function LandingPage({
             <div className="lg:col-span-6 space-y-2.5">
               <div className="flex items-center px-1">
                 <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 select-none">
-                  Example
+                  Top 3
                 </span>
               </div>
-              {/* Authentic Item Cards Stack mirroring actual community UI */}
               <div className="space-y-2.5">
-                {/* Rank #01: Dune Part Two (Ruby Velvet Laurel Accent) */}
-                <article className="group bg-gradient-to-r from-rose-950/20 via-[#141414] to-[#121212] border border-rose-500/30 hover:border-rose-500/50 rounded-2xl p-4 flex items-start gap-3.5 transition-all duration-150 shadow-sm taste-card">
-                  <div className="shrink-0 pt-0.5 select-none w-6 text-right">
-                    <span className="font-mono text-xs sm:text-sm tabular-nums tracking-tighter text-amber-400 font-black drop-shadow-[0_0_10px_rgba(251,191,36,0.35)]">
-                      01
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 flex-wrap">
-                      <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-md border bg-amber-500/10 text-amber-300 border-amber-500/25">
-                        Movies
-                      </span>
-                      <span>2024</span>
-                      <span>• 70mm</span>
-                    </div>
-                    <h3 className="font-display text-sm sm:text-base font-bold text-white tracking-tight leading-snug">
-                      Dune: Part Two
-                    </h3>
-                    <p className="border-l-2 border-amber-400/50 pl-2.5 text-xs text-zinc-300 italic leading-relaxed line-clamp-1">
-                      "Monumental sound design and visual symmetry that
-                      redefines modern sci-fi."
-                    </p>
-                    <div className="pt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-                      <span className="text-zinc-600">@</span>
-                      <span className="text-zinc-300">elena</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleMockVote("item1")}
-                    className={`flex items-center gap-1.5 px-3 py-2 border transition-all active:scale-95 duration-75 shrink-0 select-none min-h-[40px] rounded-xl cursor-pointer font-mono text-xs font-bold self-center ${
-                      mockItems.item1.voted
-                        ? "bg-amber-400 hover:bg-amber-300 text-black border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.18)]"
-                        : "bg-white/[0.04] hover:bg-amber-400/10 text-zinc-300 hover:text-amber-300 border-white/[0.1] hover:border-amber-400/30"
-                    }`}
-                    aria-label="Toggle upvote"
-                  >
-                    <ArrowBigUp
-                      className={`w-4 h-4 shrink-0 transition-transform duration-75 ${mockItems.item1.voted ? "fill-black stroke-black" : "text-zinc-400"}`}
-                    />
-                    <span className="tabular-nums font-bold">
-                      {mockItems.item1.votes}
-                    </span>
-                  </button>
-                </article>
+                {itemsLoading && topThreeItems.length === 0
+                  ? [0, 1, 2].map((idx) => (
+                      <div
+                        key={`skeleton-${idx}`}
+                        className={`rounded-2xl p-4 flex items-center gap-3.5 border border-white/[0.06] bg-[#121212]/80 animate-pulse ${
+                          idx === 2 ? "hidden sm:flex" : ""
+                        }`}
+                      >
+                        <div className="w-6 h-4 rounded bg-white/[0.06] shrink-0" />
+                        <div className="flex-1 space-y-2">
+                          <div className="w-20 h-4 rounded bg-white/[0.06]" />
+                          <div className="w-44 h-4 rounded bg-white/[0.08]" />
+                        </div>
+                        <div className="w-14 h-10 rounded-xl bg-white/[0.06] shrink-0" />
+                      </div>
+                    ))
+                  : topThreeItems.map((it, idx) => {
+                      const catLabel =
+                        it.category === "other" && it.metadata?.custom_category
+                          ? it.metadata.custom_category
+                          : CATEGORIES.find((c) => c.id === it.category)?.label ||
+                            it.category;
+                      const isVoted =
+                        userRecs.has(it.id) ||
+                        Boolean(user?.id && it.created_by === user.id);
+                      const voteCount = it.recommend_count;
 
-                {/* Rank #02: Severance */}
-                <article className="group bg-gradient-to-r from-slate-900/30 via-[#131416] to-[#121212] border border-slate-400/25 hover:border-slate-300/40 rounded-2xl p-4 flex items-start gap-3.5 transition-all duration-150 shadow-sm taste-card">
-                  <div className="shrink-0 pt-0.5 select-none w-6 text-right">
-                    <span className="font-mono text-xs sm:text-sm tabular-nums tracking-tighter text-slate-200 font-extrabold">
-                      02
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 flex-wrap">
-                      <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-md border bg-orange-500/10 text-orange-300 border-orange-500/25">
-                        TV Shows/Series
-                      </span>
-                      <span>2022</span>
-                      <span>• Apple TV+</span>
-                    </div>
-                    <h3 className="font-display text-sm sm:text-base font-bold text-white tracking-tight leading-snug">
-                      Severance
-                    </h3>
-                    <p className="border-l-2 border-orange-400/50 pl-2.5 text-xs text-zinc-300 italic leading-relaxed line-clamp-1">
-                      "Masterpiece psychological workplace mystery that stays
-                      with you."
-                    </p>
-                    <div className="pt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-                      <span className="text-zinc-600">@</span>
-                      <span className="text-zinc-300">dan_e</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleMockVote("item2")}
-                    className={`flex items-center gap-1.5 px-3 py-2 border transition-all active:scale-95 duration-75 shrink-0 select-none min-h-[40px] rounded-xl cursor-pointer font-mono text-xs font-bold self-center ${
-                      mockItems.item2.voted
-                        ? "bg-amber-400 hover:bg-amber-300 text-black border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.18)]"
-                        : "bg-white/[0.04] hover:bg-amber-400/10 text-zinc-300 hover:text-amber-300 border-white/[0.1] hover:border-amber-400/30"
-                    }`}
-                    aria-label="Toggle upvote"
-                  >
-                    <ArrowBigUp
-                      className={`w-4 h-4 shrink-0 transition-transform duration-75 ${mockItems.item2.voted ? "fill-black stroke-black" : "text-zinc-400"}`}
-                    />
-                    <span className="tabular-nums font-bold">
-                      {mockItems.item2.votes}
-                    </span>
-                  </button>
-                </article>
-
-                {/* Rank #03: Chrono Trigger */}
-                <article className="group bg-gradient-to-r from-amber-950/15 via-[#141312] to-[#121212] border border-amber-700/25 hover:border-amber-600/35 rounded-2xl p-4 flex items-start gap-3.5 transition-all duration-150 shadow-sm taste-card hidden sm:flex">
-                  <div className="shrink-0 pt-0.5 select-none w-6 text-right">
-                    <span className="font-mono text-xs sm:text-sm tabular-nums tracking-tighter text-amber-600 font-bold">
-                      03
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-500 flex-wrap">
-                      <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-md border bg-rose-500/10 text-rose-300 border-rose-500/25">
-                        Games
-                      </span>
-                      <span>SNES</span>
-                      <span>• JRPG</span>
-                    </div>
-                    <h3 className="font-display text-sm sm:text-base font-bold text-white tracking-tight leading-snug">
-                      Chrono Trigger
-                    </h3>
-                    <div className="pt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-                      <span className="text-zinc-600">@</span>
-                      <span className="text-zinc-300">yamada</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleMockVote("item3")}
-                    className={`flex items-center gap-1.5 px-3 py-2 border transition-all active:scale-95 duration-75 shrink-0 select-none min-h-[40px] rounded-xl cursor-pointer font-mono text-xs font-bold self-center ${
-                      mockItems.item3.voted
-                        ? "bg-amber-400 hover:bg-amber-300 text-black border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.18)]"
-                        : "bg-white/[0.04] hover:bg-amber-400/10 text-zinc-300 hover:text-amber-300 border-white/[0.1] hover:border-amber-400/30"
-                    }`}
-                    aria-label="Toggle upvote"
-                  >
-                    <ArrowBigUp
-                      className={`w-4 h-4 shrink-0 transition-transform duration-75 ${mockItems.item3.voted ? "fill-black stroke-black" : "text-zinc-400"}`}
-                    />
-                    <span className="tabular-nums font-bold">
-                      {mockItems.item3.votes}
-                    </span>
-                  </button>
-                </article>
+                  return (
+                    <article
+                      key={it.id}
+                      className={`group rounded-2xl p-4 flex items-start gap-3.5 transition-all duration-150 shadow-sm taste-card border ${
+                        idx === 0
+                          ? "bg-gradient-to-r from-rose-950/25 via-[#141414]/85 to-[#121212]/92 border-rose-500/30 hover:border-rose-500/50"
+                          : idx === 1
+                            ? "bg-gradient-to-r from-slate-900/35 via-[#131416]/85 to-[#121212]/92 border-slate-400/25 hover:border-slate-300/40"
+                            : "bg-gradient-to-r from-amber-950/20 via-[#141312]/85 to-[#121212]/92 border-amber-700/25 hover:border-amber-600/35 hidden sm:flex"
+                      }`}
+                    >
+                      <div className="shrink-0 pt-0.5 select-none w-6 text-right">
+                        <span
+                          className={`font-mono text-xs sm:text-sm tabular-nums tracking-tighter ${
+                            idx === 0
+                              ? "text-amber-400 font-black"
+                              : idx === 1
+                                ? "text-slate-200 font-extrabold"
+                                : "text-amber-600 font-bold"
+                          }`}
+                        >
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-500 flex-wrap">
+                          <span
+                            className={`text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-md border ${getCategoryBadgeClass(
+                              it.category,
+                            )}`}
+                          >
+                            {catLabel}
+                          </span>
+                          {it.metadata?.year && (
+                            <span>· {it.metadata.year}</span>
+                          )}
+                          {it.metadata?.platform && (
+                            <span>· {it.metadata.platform}</span>
+                          )}
+                        </div>
+                        <h3 className="font-display text-sm sm:text-base font-bold text-white tracking-tight leading-snug truncate">
+                          {it.title}
+                        </h3>
+                        {it.metadata?.note && (
+                          <p className="border-l-2 border-amber-400/50 pl-2.5 text-xs text-zinc-300 italic leading-relaxed line-clamp-1">
+                            "{it.metadata.note}"
+                          </p>
+                        )}
+                        {it.creator?.username && (
+                          <div className="pt-0.5 flex items-center gap-1 font-mono text-[11px] text-zinc-400">
+                            <span className="text-zinc-600">@</span>
+                            <span className="text-zinc-300">
+                              {it.creator.username}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!user) onGoogleSignIn?.();
+                          else toggleRecommend?.(it.id);
+                        }}
+                        className={`flex items-center gap-1.5 px-3 py-2 border transition-colors active:scale-95 duration-75 shrink-0 select-none min-h-[40px] rounded-xl cursor-pointer font-mono text-xs font-bold self-center ${
+                          isVoted
+                            ? "bg-amber-400 hover:bg-amber-300 text-black border-amber-400"
+                            : "bg-white/[0.04] hover:bg-amber-400/10 text-zinc-300 hover:text-amber-300 border-white/[0.1] hover:border-amber-400/30"
+                        }`}
+                        aria-label="Toggle upvote"
+                      >
+                        <ArrowBigUp
+                          className={`w-4 h-4 shrink-0 transition-transform duration-75 ${
+                            isVoted
+                              ? "fill-black stroke-black"
+                              : "text-zinc-400"
+                          }`}
+                        />
+                        <span className="tabular-nums font-bold">
+                          {voteCount}
+                        </span>
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -505,7 +495,7 @@ export default function LandingPage({
       </section>
 
       {/* Minimal Footer */}
-      <footer className="shrink-0 py-8 px-4 sm:px-6 font-mono text-xs text-zinc-500 bg-[#08090C]/40 backdrop-blur-md border-t border-white/[0.08]">
+      <footer className="shrink-0 py-8 px-4 sm:px-6 font-mono text-xs text-zinc-500 bg-[#08090C]/90 border-t border-white/[0.08]">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap justify-center sm:justify-start">
             <span className="font-display font-bold text-white tracking-tight flex items-center">

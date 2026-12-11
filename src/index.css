@@ -29,6 +29,12 @@ header {
     color: #fecdd3; /* soft rose-200 text highlight */
   }
 
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
   /* Minimal cinema scrollbar */
   ::-webkit-scrollbar {
     width: 5px;
@@ -96,4 +102,10 @@ header {
   .animate-dusk {
     animation: none;
   }
+}
+
+/* Skip layout/paint for off-screen feed and Private Vault cards */
+.card-auto-visibility {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
