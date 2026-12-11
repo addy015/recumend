@@ -373,7 +373,7 @@ export default function LandingPage({
             <div className="lg:col-span-6 space-y-2.5">
               <div className="flex items-center px-1">
                 <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 select-none">
-                  Top 3
+                  Top Recs
                 </span>
               </div>
               <div className="space-y-2.5">

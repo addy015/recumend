@@ -7,16 +7,27 @@ import AtmosphereBackground from './components/AtmosphereBackground'
 import { TrendingUp, Bookmark, Send, X } from 'lucide-react'
 import { initHardwareBackButton, registerBackHandler } from './lib/backButtonHandler'
 
-const Navbar = lazy(() => import('./components/Navbar'))
-const CommunityFeed = lazy(() => import('./components/CommunityFeed'))
-const MyRecommendations = lazy(() => import('./components/MyRecommendations'))
-const SharedWithMe = lazy(() => import('./components/SharedWithMe'))
-const AddRecommendationModal = lazy(() => import('./components/AddRecommendationModal'))
-const SettingsModal = lazy(() => import('./components/SettingsModal'))
-const FriendsModal = lazy(() => import('./components/FriendsModal'))
-const ShareRecommendationModal = lazy(() => import('./components/ShareRecommendationModal'))
-const UserProfileView = lazy(() => import('./components/UserProfileView'))
-const LegalView = lazy(() => import('./components/LegalView'))
+const loadNavbar = () => import('./components/Navbar')
+const loadCommunityFeed = () => import('./components/CommunityFeed')
+const loadMyRecommendations = () => import('./components/MyRecommendations')
+const loadSharedWithMe = () => import('./components/SharedWithMe')
+const loadAddRecommendationModal = () => import('./components/AddRecommendationModal')
+const loadSettingsModal = () => import('./components/SettingsModal')
+const loadFriendsModal = () => import('./components/FriendsModal')
+const loadShareRecommendationModal = () => import('./components/ShareRecommendationModal')
+const loadUserProfileView = () => import('./components/UserProfileView')
+const loadLegalView = () => import('./components/LegalView')
+
+const Navbar = lazy(loadNavbar)
+const CommunityFeed = lazy(loadCommunityFeed)
+const MyRecommendations = lazy(loadMyRecommendations)
+const SharedWithMe = lazy(loadSharedWithMe)
+const AddRecommendationModal = lazy(loadAddRecommendationModal)
+const SettingsModal = lazy(loadSettingsModal)
+const FriendsModal = lazy(loadFriendsModal)
+const ShareRecommendationModal = lazy(loadShareRecommendationModal)
+const UserProfileView = lazy(loadUserProfileView)
+const LegalView = lazy(loadLegalView)
 
 // Lightweight SPA routing helper
 function navigate(url) {
@@ -158,6 +169,52 @@ function MainContent() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
+  }, [])
+
+  // Silently prefetch main tab and modal chunks during idle time after initial paint
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const prefetch = () => {
+      const loaders = [
+        loadNavbar,
+        loadCommunityFeed,
+        loadMyRecommendations,
+        loadSharedWithMe,
+        loadAddRecommendationModal,
+        loadFriendsModal,
+        loadSettingsModal,
+        loadShareRecommendationModal,
+        loadUserProfileView,
+        loadLegalView,
+      ]
+      loaders.forEach((load) => {
+        load().catch(() => {})
+      })
+    }
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1200 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const timer = setTimeout(prefetch, 600)
+    return () => clearTimeout(timer)
+  }, [])
+
+  // Auto-recover once if a stale lazy chunk 404s after a new deploy
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handlePreloadError = () => {
+      try {
+        if (!sessionStorage.getItem('recumend_chunk_reloaded')) {
+          sessionStorage.setItem('recumend_chunk_reloaded', '1')
+          window.location.reload()
+        }
+      } catch {
+        window.location.reload()
+      }
+    }
+    window.addEventListener('vite:preloadError', handlePreloadError)
+    return () => window.removeEventListener('vite:preloadError', handlePreloadError)
   }, [])
 
   // Listen to browser navigation (back/forward and custom navigate events)
@@ -580,7 +637,13 @@ function MainContent() {
       )}
 
       {/* Modals (lazy-loaded on demand) */}
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xs">
+            <div className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+          </div>
+        }
+      >
         {isAddModalOpen && (
           <AddRecommendationModal
             isOpen={isAddModalOpen}
