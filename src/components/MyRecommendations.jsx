@@ -930,7 +930,9 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "created", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl ${
+                    isMenuActive ? "" : "card-auto-visibility"
+                  } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
                     isItemWatched
@@ -1195,7 +1197,9 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "upvoted", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl ${
+                    isMenuActive ? "" : "card-auto-visibility"
+                  } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
                     isItemWatched
@@ -1539,7 +1543,9 @@ export default function MyRecommendations({
                   onDragOver={(e) => handleDragOver(e, item.id)}
                   onDrop={(e) => handleDrop(e, "private", item.id)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl card-auto-visibility p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
+                  className={`bg-[#121212]/92 hover:bg-[#171717] border border-white/[0.08] hover:border-white/[0.18] rounded-2xl ${
+                    isMenuActive ? "" : "card-auto-visibility"
+                  } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
                   } ${
                     isItemWatched
