@@ -1002,7 +1002,7 @@ export function ItemProvider({ children }) {
       return { error: 'Title must be between 1 and 200 characters' }
     }
 
-    const ALLOWED_CATEGORIES = ['movie', 'show', 'anime', 'book', 'game', 'yt', 'docu', 'app', 'other']
+    const ALLOWED_CATEGORIES = ['movie', 'show', 'anime', 'book', 'game', 'yt', 'music', 'docu', 'app', 'other']
     if (!ALLOWED_CATEGORIES.includes(category)) {
       return { error: 'Invalid category selected' }
     }

@@ -1,4 +1,4 @@
-import { Film, Tv, PlaySquare, BookOpen, Gamepad2, Video, Clapperboard, Layers, Globe, MoreHorizontal } from 'lucide-react'
+import { Film, Tv, PlaySquare, BookOpen, Gamepad2, Video, Music, Clapperboard, Layers, Globe, MoreHorizontal } from 'lucide-react'
 
 // Supported recommendation categories, labels, and their matching icons
 export const CATEGORIES = [
@@ -9,6 +9,7 @@ export const CATEGORIES = [
   { id: 'book', label: 'Books', icon: BookOpen, color: 'text-emerald-400', bg: 'bg-emerald-400/10' },
   { id: 'game', label: 'Games', icon: Gamepad2, color: 'text-rose-400', bg: 'bg-rose-400/10' },
   { id: 'yt', label: 'YouTube', icon: Video, color: 'text-red-400', bg: 'bg-red-400/10' },
+  { id: 'music', label: 'Music', icon: Music, color: 'text-cyan-400', bg: 'bg-cyan-400/10' },
   { id: 'docu', label: 'Documentaries', icon: Clapperboard, color: 'text-yellow-400', bg: 'bg-yellow-400/10' },
   { id: 'app', label: 'App/Website', icon: Globe, color: 'text-sky-400', bg: 'bg-sky-400/10' },
   { id: 'other', label: 'Others', icon: MoreHorizontal, color: 'text-purple-400', bg: 'bg-purple-400/10' },
@@ -56,6 +57,13 @@ export const CATEGORY_STYLES = {
     badge: 'bg-red-500/10 text-red-300 border-red-500/25',
     activeChip: 'bg-red-400 text-black border-red-400 font-semibold shadow-sm',
     glow: 'rgba(248, 113, 113, 0.15)',
+  },
+  music: {
+    accent: 'text-cyan-400',
+    border: 'border-cyan-400/30',
+    badge: 'bg-cyan-500/10 text-cyan-300 border-cyan-500/25',
+    activeChip: 'bg-cyan-400 text-black border-cyan-400 font-semibold shadow-sm',
+    glow: 'rgba(34, 211, 238, 0.15)',
   },
   docu: {
     accent: 'text-yellow-400',
