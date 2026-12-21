@@ -65,7 +65,7 @@ export default function MyRecommendations({
   } = useItems();
 
   // Active sub-tab ('created' | 'upvoted' | 'private')
-  const [activeTab, setActiveTab] = useState("created");
+  const [activeTab, setActiveTab] = useState("private");
   const [createdCategory, setCreatedCategory] = useState("all");
   const [upvotedCategory, setUpvotedCategory] = useState("all");
   const [vaultCategory, setVaultCategory] = useState("all");
@@ -734,22 +734,17 @@ export default function MyRecommendations({
       <div className="flex border-b border-white/[0.08] gap-4 sm:gap-6 overflow-x-auto no-scrollbar">
         <button
           type="button"
-          onClick={() => setActiveTab("created")}
+          onClick={() => setActiveTab("private")}
           className={`pb-3 text-xs flex items-center gap-2 border-b-2 transition-colors duration-75 cursor-pointer whitespace-nowrap min-h-[44px] ${
-            activeTab === "created"
+            activeTab === "private"
               ? "border-white text-white font-bold"
               : "border-transparent text-white font-medium hover:opacity-80"
           }`}
         >
-          <span>Created (Public)</span>
-          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
-            activeTab === "created"
-              ? "bg-white/20 text-white font-bold"
-              : "bg-white/10 text-white"
-          }`}>
-            {myItems.length}
-          </span> */}
+          <Lock className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Private Vault</span>
         </button>
+
 
         <button
           type="button"
@@ -764,34 +759,20 @@ export default function MyRecommendations({
             className={`w-3.5 h-3.5 ${activeTab === "upvoted" ? "text-rose-500 fill-rose-500" : "text-rose-400 fill-rose-400/20"}`}
           />
           <span>Upvoted</span>
-          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${
-            activeTab === "upvoted"
-              ? "bg-white/20 text-white font-bold"
-              : "bg-white/10 text-white"
-          }`}>
-            {upvotedItems.length}
-          </span> */}
         </button>
-
+        
         <button
           type="button"
-          onClick={() => setActiveTab("private")}
+          onClick={() => setActiveTab("created")}
           className={`pb-3 text-xs flex items-center gap-2 border-b-2 transition-colors duration-75 cursor-pointer whitespace-nowrap min-h-[44px] ${
-            activeTab === "private"
+            activeTab === "created"
               ? "border-white text-white font-bold"
               : "border-transparent text-white font-medium hover:opacity-80"
           }`}
         >
-          <Lock className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Private Vault</span>
-          {/* <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full border border-white/[0.1] ${
-            activeTab === "private"
-              ? "bg-white/20 text-white font-bold"
-              : "bg-white/10 text-white"
-          }`}>
-            {myPrivateItems.length}
-          </span> */}
+          <span>Created (Public)</span>
         </button>
+
       </div>
 
       {/* Filter Toolbar: Watched Filter + Category Chips */}
