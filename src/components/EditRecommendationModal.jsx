@@ -120,7 +120,7 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
         if (safeUrl) metadata.channel_link = safeUrl
         delete metadata.author
         delete metadata.platform
-      } else if (category === 'app') {
+      } else if (category === 'app' || category === 'music' || category === 'other') {
         if (safeUrl) {
           metadata.channel_link = safeUrl
           delete metadata.platform
@@ -133,6 +133,10 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
         metadata.author = val
         delete metadata.channel_link
         delete metadata.platform
+      } else if (safeUrl && /^https?:\/\//i.test(val)) {
+        metadata.channel_link = safeUrl
+        delete metadata.platform
+        delete metadata.author
       } else {
         metadata.platform = val
         delete metadata.channel_link
@@ -262,11 +266,13 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
             <label htmlFor="edit-rec-extra" className="block text-xs font-semibold text-zinc-300 mb-1.5">
               {category === 'yt'
                 ? 'Channel / Video Link (optional)'
+                : category === 'music'
+                ? 'Song / Track Link (optional)'
                 : category === 'book'
                 ? 'Author (optional)'
                 : category === 'app'
                 ? 'Website / App Link (optional)'
-                : 'Platform / Source (optional)'}
+                : 'Platform / Source or Link (optional)'}
             </label>
             <input
               id="edit-rec-extra"
@@ -277,11 +283,13 @@ export default function EditRecommendationModal({ item, isOpen, onClose }) {
               placeholder={
                 category === 'yt'
                   ? 'https://youtube.com/@...'
+                  : category === 'music'
+                  ? 'https://... or Spotify / YT Music'
                   : category === 'book'
                   ? 'Author name'
                   : category === 'app'
                   ? 'https://... or Play Store'
-                  : 'e.g. Netflix, Steam, HBO'
+                  : 'e.g. Netflix, Steam, or https://...'
               }
               className="w-full bg-[#1A1A1A] border border-white/[0.1] px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 rounded-xl focus:outline-none focus:border-white/30 transition-colors font-mono"
             />

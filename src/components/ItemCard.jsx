@@ -66,6 +66,13 @@ function ItemCard({
   const formattedRank = rank ? String(rank).padStart(2, "0") : null;
   const note = item.metadata?.note?.trim() || "";
   const hasNote = Boolean(note);
+  const rawPlatform = item.metadata?.platform?.trim() || "";
+  const platformAsUrl = /^https?:\/\//i.test(rawPlatform)
+    ? getSafeExternalLink(rawPlatform)
+    : null;
+  const displayPlatform = platformAsUrl ? "" : rawPlatform;
+  const externalLink =
+    getSafeExternalLink(item.metadata?.channel_link) || platformAsUrl;
 
   return (
     <article
@@ -143,7 +150,7 @@ function ItemCard({
               </span>
             )}
 
-            {item.metadata?.platform && <span>· {item.metadata.platform}</span>}
+            {displayPlatform && <span>· {displayPlatform}</span>}
 
             {item.is_private && (
               <span className="inline-flex items-center gap-1 text-emerald-400">
@@ -169,14 +176,14 @@ function ItemCard({
           )}
 
           {/* External Link */}
-          {getSafeExternalLink(item.metadata?.channel_link) && (
+          {externalLink && (
             <div className="pt-0.5">
               <a
-                href={getSafeExternalLink(item.metadata.channel_link)}
+                href={externalLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) =>
-                  openSafeExternalLink(e, item.metadata.channel_link)
+                  openSafeExternalLink(e, externalLink)
                 }
                 className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white transition-colors"
               >

@@ -151,6 +151,16 @@ function FormattedReply({ text }) {
   return <div className="space-y-2 text-[13px] sm:text-sm text-zinc-200 break-words">{blocks}</div>
 }
 
+const BATCH_INSERT_DELAY_MS = 3400
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isRateLimitErrorMessage(msg) {
+  return /rate limit|wait a few seconds/i.test(String(msg || ''))
+}
+
 function AddItemsActionCard({
   action,
   actionKey,
@@ -165,13 +175,28 @@ function AddItemsActionCard({
   onToast,
 }) {
   const [draftItems, setDraftItems] = useState(() =>
-    (action.items || []).map((it, idx) => ({
-      ...it,
-      _key: `${actionKey}-${idx}`,
-      selected: true,
-    }))
+    (action.items || []).map((it, idx) => {
+      const norm = normalizeRecommendationTitle(it.title)
+      const dupPublic = !it.is_private && publicItems.some(
+        (m) =>
+          !m.is_private &&
+          (m.normalized_title || normalizeRecommendationTitle(m.title)) === norm &&
+          m.category === it.category
+      )
+      const dupPrivate = it.is_private && Boolean(
+        findPrivateVaultDuplicate({ title: it.title, category: it.category, privateItems })
+      )
+      return {
+        ...it,
+        _key: `${actionKey}-${idx}`,
+        selected: !dupPublic && !dupPrivate,
+        _status: dupPublic || dupPrivate ? 'exists' : 'idle',
+        _error: '',
+      }
+    })
   )
   const [isSaving, setIsSaving] = useState(false)
+  const [saveProgress, setSaveProgress] = useState('')
   const [upvotingId, setUpvotingId] = useState(null)
   const [upvotedTitles, setUpvotedTitles] = useState(() => new Set())
 
@@ -198,17 +223,24 @@ function AddItemsActionCard({
     })
   }, [draftItems, publicItems, privateItems])
 
-  const selectedCount = draftItems.filter((it) => it.selected).length
+  const selectedCount = draftItems.filter((it) => it.selected && it._status !== 'added').length
+  const hasFailedItems = draftItems.some((it) => it._status === 'failed')
 
   const toggleSelect = (key) => {
     setDraftItems((prev) =>
-      prev.map((it) => (it._key === key ? { ...it, selected: !it.selected } : it))
+      prev.map((it) =>
+        it._key === key && it._status !== 'added' ? { ...it, selected: !it.selected } : it
+      )
     )
   }
 
   const toggleVisibility = (key) => {
     setDraftItems((prev) =>
-      prev.map((it) => (it._key === key ? { ...it, is_private: !it.is_private } : it))
+      prev.map((it) =>
+        it._key === key && it._status !== 'added'
+          ? { ...it, is_private: !it.is_private, _status: 'idle', _error: '' }
+          : it
+      )
     )
   }
 
@@ -225,7 +257,7 @@ function AddItemsActionCard({
   }
 
   const handleConfirmAdd = async () => {
-    const toAdd = draftItems.filter((it) => it.selected)
+    const toAdd = draftItems.filter((it) => it.selected && it._status !== 'added')
     if (toAdd.length === 0 || isSaving) return
     setIsSaving(true)
 
@@ -233,35 +265,83 @@ function AddItemsActionCard({
     let skippedExisting = 0
     let failed = 0
     let lastError = ''
-    for (const draft of toAdd) {
+    let insertedCount = 0
+
+    for (let i = 0; i < toAdd.length; i += 1) {
+      const draft = toAdd[i]
+
+      // Respect Supabase's 3-second item-creation rate-limit trigger on batch adds
+      if (insertedCount > 0) {
+        setSaveProgress(`Adding ${i + 1}/${toAdd.length} (waiting 3s limit)...`)
+        await sleep(BATCH_INSERT_DELAY_MS)
+      } else {
+        setSaveProgress(`Adding ${i + 1}/${toAdd.length}: ${draft.title}...`)
+      }
+
+      setDraftItems((prev) =>
+        prev.map((it) => (it._key === draft._key ? { ...it, _status: 'saving', _error: '' } : it))
+      )
+
       const metadata = {}
       if (draft.custom_category) metadata.custom_category = draft.custom_category
       if (draft.platform) metadata.platform = draft.platform
       if (draft.channel_link) metadata.channel_link = draft.channel_link
 
-      const res = await addItem({
+      let res = await addItem({
         title: draft.title,
         category: draft.category,
         metadata,
         is_private: draft.is_private,
-        forceDuplicate: true,
+        forceDuplicate: false,
       })
+
+      // Retry once if the DB rate-limit trigger still fired (e.g. item added right before batch)
+      if (res?.error && isRateLimitErrorMessage(res.error)) {
+        setSaveProgress(`Rate limit — retrying "${draft.title}" in 3.5s...`)
+        await sleep(BATCH_INSERT_DELAY_MS)
+        res = await addItem({
+          title: draft.title,
+          category: draft.category,
+          metadata,
+          is_private: draft.is_private,
+          forceDuplicate: false,
+        })
+      }
+
       if (res?.exists || res?.duplicate) {
         skippedExisting += 1
+        setDraftItems((prev) =>
+          prev.map((it) =>
+            it._key === draft._key ? { ...it, _status: 'exists', selected: false, _error: '' } : it
+          )
+        )
       } else if (!res?.error && (res?.success || res?.id || res?.item)) {
         added += 1
+        insertedCount += 1
+        setDraftItems((prev) =>
+          prev.map((it) =>
+            it._key === draft._key ? { ...it, _status: 'added', selected: false, _error: '' } : it
+          )
+        )
       } else {
         failed += 1
         lastError = res?.error || 'Could not save item'
+        setDraftItems((prev) =>
+          prev.map((it) =>
+            it._key === draft._key ? { ...it, _status: 'failed', selected: true, _error: lastError } : it
+          )
+        )
       }
     }
 
+    setSaveProgress('')
     setIsSaving(false)
-    if (added > 0 || skippedExisting > 0) {
+
+    // Only collapse card into green "Added" state when ZERO items failed
+    if (failed === 0 && (added > 0 || skippedExisting > 0)) {
       const summaryParts = []
       if (added > 0) summaryParts.push(`Added ${added} ${added === 1 ? 'item' : 'items'}`)
       if (skippedExisting > 0) summaryParts.push(`${skippedExisting} already existed`)
-      if (failed > 0) summaryParts.push(`${failed} failed: ${lastError}`)
       onMarkResolved(actionKey, {
         status: 'added',
         summary: `${summaryParts.join(' · ')}.`,
@@ -272,7 +352,11 @@ function AddItemsActionCard({
           : 'Selected item(s) already existed.',
       })
     } else if (failed > 0) {
-      onToast?.({ message: lastError || 'Failed to add selected items.' })
+      onToast?.({
+        message: added > 0
+          ? `Added ${added}, ${failed} failed. Tap Retry Failed.`
+          : lastError || 'Failed to add selected items.',
+      })
     }
   }
 
@@ -289,10 +373,10 @@ function AddItemsActionCard({
     <div className="mt-3 rounded-xl bg-[#0E0E10] border border-white/[0.12] p-3 sm:p-3.5 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400">
-          Confirm Add ({draftItems.length})
+          {hasFailedItems ? 'Retry Remaining' : `Confirm Add (${draftItems.length})`}
         </span>
         <span className="text-[10px] font-mono text-zinc-500">
-          Review before saving
+          {draftItems.length > 1 ? 'Saved ~3s apart (DB limit)' : 'Review before saving'}
         </span>
       </div>
 
@@ -304,24 +388,38 @@ function AddItemsActionCard({
             (exactPublic.created_by === currentUserId ||
               userRecs.has(exactPublic.id) ||
               upvotedTitles.has(exactPublic.id))
+          const isAdded = draft._status === 'added'
+          const isFailed = draft._status === 'failed'
+          const isItemSaving = draft._status === 'saving'
 
           return (
             <div
               key={draft._key}
               className={`rounded-lg border p-2.5 transition-colors space-y-1.5 ${
-                draft.selected
-                  ? 'bg-white/[0.03] border-white/[0.12]'
-                  : 'bg-transparent border-white/[0.05] opacity-60'
+                isAdded
+                  ? 'bg-emerald-500/10 border-emerald-500/25 opacity-80'
+                  : isFailed
+                    ? 'bg-rose-950/30 border-rose-500/35'
+                    : draft.selected
+                      ? 'bg-white/[0.03] border-white/[0.12]'
+                      : 'bg-transparent border-white/[0.05] opacity-60'
               }`}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={draft.selected}
-                    onChange={() => toggleSelect(draft._key)}
-                    className="w-4 h-4 rounded border-white/20 bg-zinc-900 accent-amber-400 shrink-0"
-                  />
+                <label className={`flex items-center gap-2 min-w-0 flex-1 ${isAdded ? 'cursor-default' : 'cursor-pointer'}`}>
+                  {isAdded ? (
+                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : isItemSaving ? (
+                    <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
+                  ) : (
+                    <input
+                      type="checkbox"
+                      checked={draft.selected}
+                      disabled={isSaving}
+                      onChange={() => toggleSelect(draft._key)}
+                      className="w-4 h-4 rounded border-white/20 bg-zinc-900 accent-amber-400 shrink-0"
+                    />
+                  )}
                   <span className="text-xs sm:text-[13px] font-semibold text-white truncate">
                     {draft.title}
                   </span>
@@ -337,8 +435,11 @@ function AddItemsActionCard({
                   </span>
                   <button
                     type="button"
+                    disabled={isSaving || isAdded}
                     onClick={() => toggleVisibility(draft._key)}
-                    className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-1 rounded-md border transition-colors ${
+                      isAdded ? 'cursor-default opacity-70' : 'cursor-pointer'
+                    } ${
                       draft.is_private
                         ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20'
                         : 'bg-white/[0.06] text-zinc-200 border-white/[0.15] hover:bg-white/[0.12]'
@@ -359,7 +460,15 @@ function AddItemsActionCard({
                 </div>
               </div>
 
-              {(exactPrivate || exactPublic) && (
+              {isAdded && (
+                <p className="pl-6 text-[11px] font-mono text-emerald-300">Saved</p>
+              )}
+
+              {isFailed && draft._error && (
+                <p className="pl-6 text-[11px] font-mono text-rose-300">{draft._error}</p>
+              )}
+
+              {!isAdded && (exactPrivate || exactPublic) && (
                 <div className="flex items-center justify-between gap-2 flex-wrap pl-6 text-[11px]">
                   {draft.is_private && exactPrivate ? (
                     <span className="text-amber-300/90 font-mono">
@@ -390,12 +499,15 @@ function AddItemsActionCard({
         })}
       </div>
 
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+        <span className="text-[11px] font-mono text-zinc-400 truncate">
+          {isSaving ? saveProgress : ''}
+        </span>
         <button
           type="button"
           onClick={handleConfirmAdd}
           disabled={selectedCount === 0 || isSaving}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-all disabled:opacity-40 cursor-pointer min-h-[36px]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-zinc-200 text-black text-xs font-semibold transition-all disabled:opacity-40 cursor-pointer min-h-[36px] shrink-0"
         >
           {isSaving ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -403,7 +515,11 @@ function AddItemsActionCard({
             <Plus className="w-3.5 h-3.5" />
           )}
           <span>
-            {isSaving ? 'Adding...' : `Confirm & Add ${selectedCount}`}
+            {isSaving
+              ? 'Saving...'
+              : hasFailedItems
+                ? `Retry Failed (${selectedCount})`
+                : `Confirm & Add ${selectedCount}`}
           </span>
         </button>
       </div>
@@ -669,7 +785,7 @@ export default function RikaTab({
   }, [isRikaSettingsOpen])
 
   const textareaRef = useRef(null)
-  const bottomRef = useRef(null)
+  const messagesContainerRef = useRef(null)
   const abortRef = useRef(null)
   const lastSendAtRef = useRef(0)
 
@@ -691,10 +807,16 @@ export default function RikaTab({
 
   useEffect(() => {
     if (!prefillToken || !prefillText) return
+    // Only auto-focus on desktop (fine pointer) so mobile keyboard doesn't jump up and push header off-screen
+    const isDesktopPointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches
+    if (!isDesktopPointer) return
     const timer = setTimeout(() => {
       const el = textareaRef.current
       if (el) {
-        el.focus()
+        el.focus({ preventScroll: true })
         const len = el.value.length
         el.setSelectionRange(len, len)
       }
@@ -707,8 +829,11 @@ export default function RikaTab({
   }, [messages])
 
   useEffect(() => {
-    if (!isActive) return
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (!isActive || (messages.length === 0 && !isSending)) return
+    const container = messagesContainerRef.current
+    if (container) {
+      container.scrollTop = container.scrollHeight
+    }
   }, [messages, isSending, isActive])
 
   useEffect(() => {
@@ -1054,7 +1179,10 @@ export default function RikaTab({
       )}
 
       {/* Messages Feed */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4">
+      <div
+        ref={messagesContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4"
+      >
         {messages.length === 0 ? (
           <div className="min-h-full flex flex-col items-center justify-center text-center py-4 sm:py-10 space-y-4 sm:space-y-5">
             <div className="w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center">
@@ -1196,8 +1324,6 @@ export default function RikaTab({
             )}
           </div>
         )}
-
-        <div ref={bottomRef} />
       </div>
 
       {/* Quick chips above composer when card is pre-seeded mid-chat */}

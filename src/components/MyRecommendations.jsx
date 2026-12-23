@@ -961,7 +961,7 @@ export default function MyRecommendations({
                             </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && (
+                        {item.metadata?.platform && !/^https?:\/\//i.test(item.metadata.platform.trim()) && (
                           <span>• {item.metadata.platform}</span>
                         )}
                       </div>
@@ -980,13 +980,16 @@ export default function MyRecommendations({
                         <ExpandableNote note={item.metadata.note} />
                       )}
 
-                      {getSafeExternalLink(item.metadata?.channel_link) && (
+                      {(getSafeExternalLink(item.metadata?.channel_link) || (/^https?:\/\//i.test((item.metadata?.platform || "").trim()) && getSafeExternalLink(item.metadata?.platform))) && (
                         <a
-                          href={getSafeExternalLink(item.metadata.channel_link)}
+                          href={getSafeExternalLink(item.metadata?.channel_link) || getSafeExternalLink(item.metadata?.platform)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) =>
-                            openSafeExternalLink(e, item.metadata.channel_link)
+                            openSafeExternalLink(
+                              e,
+                              item.metadata?.channel_link || item.metadata?.platform,
+                            )
                           }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >
@@ -1242,7 +1245,7 @@ export default function MyRecommendations({
                             </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && (
+                        {item.metadata?.platform && !/^https?:\/\//i.test(item.metadata.platform.trim()) && (
                           <span>• {item.metadata.platform}</span>
                         )}
                         {item.creator?.username && (
@@ -1296,13 +1299,16 @@ export default function MyRecommendations({
                         <ExpandableNote note={item.metadata.note} />
                       )}
 
-                      {getSafeExternalLink(item.metadata?.channel_link) && (
+                      {(getSafeExternalLink(item.metadata?.channel_link) || (/^https?:\/\//i.test((item.metadata?.platform || "").trim()) && getSafeExternalLink(item.metadata?.platform))) && (
                         <a
-                          href={getSafeExternalLink(item.metadata.channel_link)}
+                          href={getSafeExternalLink(item.metadata?.channel_link) || getSafeExternalLink(item.metadata?.platform)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) =>
-                            openSafeExternalLink(e, item.metadata.channel_link)
+                            openSafeExternalLink(
+                              e,
+                              item.metadata?.channel_link || item.metadata?.platform,
+                            )
                           }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >
@@ -1602,7 +1608,7 @@ export default function MyRecommendations({
                             </strong>
                           </span>
                         )}
-                        {item.metadata?.platform && (
+                        {item.metadata?.platform && !/^https?:\/\//i.test(item.metadata.platform.trim()) && (
                           <span>• {item.metadata.platform}</span>
                         )}
                       </div>
@@ -1621,13 +1627,16 @@ export default function MyRecommendations({
                         <ExpandableNote note={item.metadata.note} />
                       )}
 
-                      {getSafeExternalLink(item.metadata?.channel_link) && (
+                      {(getSafeExternalLink(item.metadata?.channel_link) || (/^https?:\/\//i.test((item.metadata?.platform || "").trim()) && getSafeExternalLink(item.metadata?.platform))) && (
                         <a
-                          href={getSafeExternalLink(item.metadata.channel_link)}
+                          href={getSafeExternalLink(item.metadata?.channel_link) || getSafeExternalLink(item.metadata?.platform)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) =>
-                            openSafeExternalLink(e, item.metadata.channel_link)
+                            openSafeExternalLink(
+                              e,
+                              item.metadata?.channel_link || item.metadata?.platform,
+                            )
                           }
                           className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-500 hover:text-white mt-1 transition-colors"
                         >

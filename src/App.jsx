@@ -501,7 +501,7 @@ function MainContent() {
     }))
     navigate('/feed#/rika')
     setActiveTab('rika')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }, [user, signInWithGoogle])
 
   const handleRikaOpenExport = useCallback((preset) => {

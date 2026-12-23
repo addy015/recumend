@@ -153,11 +153,13 @@ export default function AddRecommendationModal({
       const safeUrl = getSafeExternalLink(val)
       if (category === 'yt') {
         if (safeUrl) metadata.channel_link = safeUrl
-      } else if (category === 'app') {
+      } else if (category === 'app' || category === 'music' || category === 'other') {
         if (safeUrl) metadata.channel_link = safeUrl
         else metadata.platform = val
       } else if (category === 'book') {
         metadata.author = val
+      } else if (safeUrl && /^https?:\/\//i.test(val)) {
+        metadata.channel_link = safeUrl
       } else {
         metadata.platform = val
       }
@@ -599,11 +601,13 @@ export default function AddRecommendationModal({
               <label htmlFor="add-rec-extra" className="block text-xs font-semibold text-zinc-300 mb-1.5">
                 {category === 'yt'
                   ? 'Channel / Video Link (optional)'
+                  : category === 'music'
+                  ? 'Song / Track Link (optional)'
                   : category === 'book'
                   ? 'Author (optional)'
                   : category === 'app'
                   ? 'Website / App Link (optional)'
-                  : 'Platform / Source (optional)'}
+                  : 'Platform / Source or Link (optional)'}
               </label>
               <input
                 id="add-rec-extra"
@@ -614,11 +618,13 @@ export default function AddRecommendationModal({
                 placeholder={
                   category === 'yt'
                     ? 'https://youtube.com/@...'
+                    : category === 'music'
+                    ? 'https://... or Spotify / YT Music'
                     : category === 'book'
                     ? 'Author name'
                     : category === 'app'
                     ? 'https://... or Play Store'
-                    : 'e.g. Netflix, Steam, Criterion, HBO'
+                    : 'e.g. Netflix, Steam, or https://...'
                 }
                 className="w-full bg-[#1A1A1A] border border-white/[0.1] px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 rounded-xl focus:outline-none focus:border-white/30 transition-colors font-mono"
               />
