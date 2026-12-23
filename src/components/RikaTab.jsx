@@ -917,17 +917,25 @@ export default function RikaTab({
 
   useEffect(() => {
     const el = textareaRef.current
-    if (!el) return
+    if (!el || !isActive) return
+    if (!input) {
+      el.style.height = ''
+      return
+    }
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`
-  }, [input])
+    if (el.scrollHeight > 0) {
+      el.style.height = `${Math.min(el.scrollHeight, 128)}px`
+    } else {
+      el.style.height = ''
+    }
+  }, [input, isActive])
 
   if (!user) return null
 
   return (
-    <section className="flex flex-col rounded-2xl bg-[#121212]/92 border border-white/[0.08] overflow-hidden shadow-lg h-[calc(100dvh-13.5rem)] min-h-[420px] max-h-[780px]">
+    <section className="flex flex-col rounded-2xl bg-[#121212]/92 border border-white/[0.08] overflow-hidden shadow-lg h-[calc(100dvh-14.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-[420px] max-h-[760px]">
       {/* Header Bar */}
-      <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.08] bg-[#141414]/95 flex-wrap">
+      <header className="shrink-0 flex items-center justify-between gap-2 px-3.5 sm:px-4 py-3 border-b border-white/[0.08] bg-[#141414]/95 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4 text-amber-400" />
@@ -1046,9 +1054,9 @@ export default function RikaTab({
       )}
 
       {/* Messages Feed */}
-      <div className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-6 sm:py-10 space-y-5">
+          <div className="min-h-full flex flex-col items-center justify-center text-center py-4 sm:py-10 space-y-4 sm:space-y-5">
             <div className="w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-center">
               <Sparkles className="w-6 h-6 text-amber-400" />
             </div>
@@ -1212,7 +1220,7 @@ export default function RikaTab({
       {/* Composer */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 sm:p-4 border-t border-white/[0.08] bg-[#141414]/95 flex items-end gap-2"
+        className="shrink-0 p-2.5 sm:p-4 border-t border-white/[0.08] bg-[#141414]/95 flex items-end gap-2"
       >
         <textarea
           ref={textareaRef}
@@ -1225,8 +1233,8 @@ export default function RikaTab({
               handleSubmit(e)
             }
           }}
-          placeholder="Ask Rika anything, or say 'add Inception private'..."
-          className="flex-1 bg-[#1A1A1A] border border-white/[0.1] focus:border-white/30 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-zinc-500 resize-none max-h-32 focus:outline-none leading-relaxed"
+          placeholder="Ask Rika or say 'add Inception private'..."
+          className="flex-1 min-h-[42px] bg-[#1A1A1A] border border-white/[0.1] focus:border-white/30 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-zinc-500 resize-none max-h-32 focus:outline-none leading-snug"
         />
         <button
           type="submit"

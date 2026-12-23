@@ -371,6 +371,7 @@ assert.ok(rikaApiSrc.includes('in Rika Settings.'), 'Quota/config errors must po
 assert.ok(rikaTabSrc.includes("trimmed.length < 10"), 'Rika Settings must validate short BYOK keys')
 const rikaLibSrc = fs.readFileSync('src/lib/rika.js', 'utf8')
 assert.ok(rikaLibSrc.includes('!Array.isArray(parsed)'), 'writeRikaCache must guard against null/array localStorage payloads')
+assert.ok(rikaTabSrc.includes('if (!el || !isActive) return') && rikaTabSrc.includes('min-h-[42px]'), 'Rika composer must guard scrollHeight while hidden and keep min-h-[42px]')
 assert.ok(envExample.includes('GEMINI_API_KEY=') && !envExample.includes('VITE_GEMINI_API_KEY'), 'GEMINI_API_KEY must never have VITE_ prefix')
 console.log('  ✅ Passed: Rika UI entry points, XSS hygiene, zero native tooltips, and env safety verified.\n')
 

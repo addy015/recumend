@@ -735,20 +735,20 @@ function MainContent() {
         ) : (
           <>
             {/* Tab Switcher */}
-            <div className="flex items-center gap-2 border-b border-white/[0.08] pb-4 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 sm:gap-2 border-b border-white/[0.08] pb-4 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => {
                   navigate('/feed')
                   setActiveTab('feed')
                 }}
-                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[36px] sm:min-h-[38px] ${
                   activeTab === 'feed'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
-                <TrendingUp className={`w-4 h-4 ${activeTab === 'feed' ? 'text-black' : 'text-white'}`} />
+                <TrendingUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'feed' ? 'text-black' : 'text-white'}`} />
                 <span>Leaderboard</span>
               </button>
 
@@ -762,13 +762,13 @@ function MainContent() {
                   navigate('/feed#/my-recs')
                   setActiveTab('my-recs')
                 }}
-                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[36px] sm:min-h-[38px] ${
                   activeTab === 'my-recs'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
-                <Bookmark className={`w-4 h-4 ${activeTab === 'my-recs' ? 'text-black' : 'text-white'}`} />
+                <Bookmark className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'my-recs' ? 'text-black' : 'text-white'}`} />
                 <span>My Recs</span>
               </button>
 
@@ -782,13 +782,13 @@ function MainContent() {
                   navigate('/feed#/shared')
                   setActiveTab('shared')
                 }}
-                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[36px] sm:min-h-[38px] ${
                   activeTab === 'shared'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
-                <Send className={`w-4 h-4 ${activeTab === 'shared' ? 'text-black' : 'text-white'}`} />
+                <Send className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'shared' ? 'text-black' : 'text-white'}`} />
                 <span>Shared</span>
                 {user && unreadCount > 0 && (
                   <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-amber-400 text-black">
@@ -807,13 +807,13 @@ function MainContent() {
                   navigate('/feed#/rika')
                   setActiveTab('rika')
                 }}
-                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[36px] sm:min-h-[38px] ${
                   activeTab === 'rika'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
                 }`}
               >
-                <Sparkles className={`w-4 h-4 ${activeTab === 'rika' ? 'text-amber-500' : 'text-amber-400'}`} />
+                <Sparkles className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${activeTab === 'rika' ? 'text-amber-500' : 'text-amber-400'}`} />
                 <span>Rika</span>
               </button>
             </div>
