@@ -426,6 +426,10 @@ assert.ok(
     landingSource.includes('Browser.open'),
   'LandingPage must auto-detect native vs web and show web URL or Android APK releases link'
 )
+assert.ok(
+  landingSource.includes('(b.recommend_count || 0) - (a.recommend_count || 0)'),
+  'LandingPage TOP RECS must sort explicitly by recommend_count DESC instead of trusting array order'
+)
 
 console.log('  ✅ Passed: Unified matching, Private Vault dedup, and responsive toast verified.\n')
 

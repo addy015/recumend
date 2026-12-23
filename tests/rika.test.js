@@ -133,6 +133,16 @@ const truncated = parseRikaResponse('Here you go.\n```rika-actions\n[{"type":"ad
 assert.equal(truncated.text, 'Here you go.')
 assert.deepEqual(truncated.actions, [])
 
+// Fallback: valid Rika actions emitted in a ```json fence must be rescued; normal JSON stays intact
+const rescuedJson = parseRikaResponse('Ready to add — confirm below:\n```json\n[{"type":"add_items","items":[{"title":"Dune","category":"movie","is_private":true}]}]\n```')
+assert.equal(rescuedJson.actions.length, 1)
+assert.equal(rescuedJson.actions[0].items[0].title, 'Dune')
+assert.equal(rescuedJson.text, 'Ready to add — confirm below:')
+
+const normalJson = parseRikaResponse('Example config:\n```json\n{"foo":"bar"}\n```')
+assert.equal(normalJson.actions.length, 0)
+assert.ok(normalJson.text.includes('"foo":"bar"'))
+
 assert.equal(normalizeRikaCategory('Films'), 'movie')
 assert.equal(normalizeRikaCategory('YouTube'), 'yt')
 assert.equal(normalizeRikaCategory('song'), 'music')

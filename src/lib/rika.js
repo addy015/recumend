@@ -269,21 +269,28 @@ function sanitizeAction(raw) {
 export function parseRikaResponse(rawText) {
   if (typeof rawText !== 'string') return { text: '', actions: [] }
   const actions = []
-  const blockRegex = /```rika-actions\s*([\s\S]*?)```/gi
+  const blockRegex = /```(rika-actions|json)\s*([\s\S]*?)```/gi
 
   const cleaned = rawText
-    .replace(blockRegex, (_, jsonBody) => {
+    .replace(blockRegex, (fullMatch, lang, jsonBody) => {
       try {
         const parsed = JSON.parse(String(jsonBody || '').trim())
         const list = Array.isArray(parsed) ? parsed : [parsed]
+        const extracted = []
         for (const candidate of list) {
           const safe = sanitizeAction(candidate)
-          if (safe) actions.push(safe)
+          if (safe) extracted.push(safe)
         }
+        // Only strip ```json blocks if they actually contain valid Rika action objects
+        if (lang.toLowerCase() === 'json' && extracted.length === 0) {
+          return fullMatch
+        }
+        actions.push(...extracted)
+        return ''
       } catch {
-        // Ignore malformed action blocks cleanly without breaking visible reply text
+        // Ignore malformed rika-actions blocks; leave ordinary ```json code blocks untouched
+        return lang.toLowerCase() === 'json' ? fullMatch : ''
       }
-      return ''
     })
     .replace(/```rika-actions[\s\S]*$/i, '')
     .trim()

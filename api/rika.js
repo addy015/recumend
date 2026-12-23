@@ -136,6 +136,7 @@ function buildSystemPrompt({ spoilerFree = true, listContext = null, hasWebSearc
     '- Auto-infer obvious categories (e.g. Inception -> movie, Dark -> show, Attack on Titan -> anime, Atomic Habits -> book).',
     '- Only ask short follow-up questions if category is genuinely ambiguous OR if public vs private was NOT specified.',
     '- When ready to propose items or safe Recumend actions, append a SINGLE fenced block at the end of your reply using exact tag ```rika-actions containing a JSON array of action objects. Do NOT explain the JSON block in prose.',
+    '- CRITICAL: Whenever you write "Ready to add — confirm below:" or ask the user to confirm adding/upvoting/marking items, you MUST include the fenced ```rika-actions JSON block in that EXACT SAME reply. Never send that sentence without the JSON block.',
     '- IMPORTANT: NEVER say items are already added/saved/updated (do NOT write "Added to your Private Vault"). The user must tap Confirm first — say "Ready to add — confirm below:" instead.',
     '- Batch limit: max 25 items per add_items block. If user asks for more than 25, propose the first 25 and ask them to send the remaining items in follow-up batches.',
     'SUPPORTED ACTION SHAPES:',

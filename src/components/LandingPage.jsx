@@ -44,7 +44,17 @@ export default function LandingPage({
     toggleRecommend,
     loading: itemsLoading,
   } = useItems();
-  const topThreeItems = items.filter((it) => !it.is_private).slice(0, 3);
+  const topThreeItems = [...items]
+    .filter((it) => !it.is_private && (it.recommend_count || 0) >= 1)
+    .sort((a, b) => {
+      const diff = (b.recommend_count || 0) - (a.recommend_count || 0);
+      if (diff !== 0) return diff;
+      const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      if (dateA !== dateB) return dateA - dateB;
+      return String(a.id || "").localeCompare(String(b.id || ""));
+    })
+    .slice(0, 3);
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);

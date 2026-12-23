@@ -17,6 +17,8 @@ const LOCAL_ORDER_KEY = 'recumend_watch_order'
 const PUBLIC_ITEMS_CACHE_KEY = 'recumend_public_items_cache'
 const USER_RECS_CACHE_PREFIX = 'recumend_user_recs_cache_'
 const PUBLIC_PAGE_SIZE = 50
+const PUBLIC_BG_CHUNK_SIZE = 500
+const MAX_PUBLIC_BG_CHUNKS = 10 // Safety cap: 5,000 items in memory max
 
 const PUBLIC_ITEM_COLUMNS =
   'id, title, normalized_title, category, recommend_count, created_by, metadata, created_at, is_private, creator:profiles!created_by(id, username, display_name, avatar_url, app_uid)'
@@ -593,7 +595,8 @@ export function ItemProvider({ children }) {
         if (isCancelled) return
 
         publicOffsetRef.current = publicItems.length
-        setHasMorePublicItems(publicItems.length === PUBLIC_PAGE_SIZE)
+        const hasMoreAfterPage0 = publicItems.length === PUBLIC_PAGE_SIZE
+        setHasMorePublicItems(hasMoreAfterPage0)
         setCachedPublicItems(publicItems)
 
         // Preserve already decrypted in-memory items when refreshing items list
@@ -619,6 +622,61 @@ export function ItemProvider({ children }) {
           setCachedUserRecs(user.id, recSet)
         } else {
           setUserRecs(new Set())
+        }
+
+        // First paint is ready — finish loading remaining public items in background chunks
+        // so counts, search, Recent, category tabs, My Recs, profiles, and duplicate checks are complete
+        if (hasMoreAfterPage0 && !isCancelled) {
+          setLoading(false)
+          let offset = publicItems.length
+          let chunk = 0
+          let reachedEnd = false
+
+          while (!isCancelled && !reachedEnd && chunk < MAX_PUBLIC_BG_CHUNKS) {
+            chunk += 1
+            let bgQuery = supabase
+              .from('items')
+              .select(useMigration004Ref.current ? PUBLIC_ITEM_COLUMNS : PUBLIC_ITEM_COLUMNS_FALLBACK)
+            if (useMigration004Ref.current) {
+              bgQuery = bgQuery.eq('is_private', false)
+            }
+            const { data: chunkRows, error: chunkErr } = await bgQuery
+              .gte('recommend_count', 1)
+              .order('recommend_count', { ascending: false })
+              .order('created_at', { ascending: true })
+              .range(offset, offset + PUBLIC_BG_CHUNK_SIZE - 1)
+
+            if (isCancelled || chunkErr) break
+            const rows = chunkRows || []
+            if (rows.length > 0) {
+              offset += rows.length
+              publicOffsetRef.current = offset
+              setItems(prev => {
+                const existingIds = new Set(prev.map(it => it.id))
+                const uniqueNew = rows.filter(it => it && !existingIds.has(it.id))
+                if (uniqueNew.length === 0) return prev
+                const pub = prev.filter(it => !it.is_private)
+                const priv = prev.filter(it => it.is_private)
+                return [...pub, ...uniqueNew, ...priv]
+              })
+              if (user?.id) {
+                setUserRecs(prev => {
+                  const next = new Set(prev)
+                  rows.forEach(it => {
+                    if (it.created_by === user.id) next.add(it.id)
+                  })
+                  return next
+                })
+              }
+            }
+            if (rows.length < PUBLIC_BG_CHUNK_SIZE) {
+              reachedEnd = true
+            }
+          }
+
+          if (!isCancelled) {
+            setHasMorePublicItems(!reachedEnd)
+          }
         }
       } catch (err) {
         console.error('Failed to load items from Supabase:', err)
