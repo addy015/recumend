@@ -1227,12 +1227,6 @@ export default function RikaTab({
           rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              handleSubmit(e)
-            }
-          }}
           placeholder="Ask Rika or say 'add Inception private'..."
           className="flex-1 min-h-[42px] bg-[#1A1A1A] border border-white/[0.1] focus:border-white/30 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-zinc-500 resize-none max-h-32 focus:outline-none leading-snug"
         />
