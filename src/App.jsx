@@ -1,16 +1,28 @@
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
-import { ItemProvider } from './context/ItemContext'
+import { ItemProvider, useItems } from './context/ItemContext'
 import { FriendProvider, useFriends } from './context/FriendContext'
 import LandingPage from './components/LandingPage'
 import AtmosphereBackground from './components/AtmosphereBackground'
-import { TrendingUp, Bookmark, Send, X } from 'lucide-react'
+import { TrendingUp, Bookmark, Send, X, Sparkles } from 'lucide-react'
+import { formatCardSeedPrompt } from './lib/rika'
 import { initHardwareBackButton, registerBackHandler } from './lib/backButtonHandler'
+import {
+  extractShareFromSearch,
+  stripShareQueryParams,
+  parseIncomingShare,
+  stashPendingShare,
+  readPendingShare,
+  clearPendingShare,
+  fetchLinkTitle,
+} from './lib/incomingShare'
 
 const loadNavbar = () => import('./components/Navbar')
 const loadCommunityFeed = () => import('./components/CommunityFeed')
 const loadMyRecommendations = () => import('./components/MyRecommendations')
 const loadSharedWithMe = () => import('./components/SharedWithMe')
+const loadRikaTab = () => import('./components/RikaTab')
+const loadExportRecsModal = () => import('./components/ExportRecsModal')
 const loadAddRecommendationModal = () => import('./components/AddRecommendationModal')
 const loadSettingsModal = () => import('./components/SettingsModal')
 const loadFriendsModal = () => import('./components/FriendsModal')
@@ -22,6 +34,8 @@ const Navbar = lazy(loadNavbar)
 const CommunityFeed = lazy(loadCommunityFeed)
 const MyRecommendations = lazy(loadMyRecommendations)
 const SharedWithMe = lazy(loadSharedWithMe)
+const RikaTab = lazy(loadRikaTab)
+const ExportRecsModal = lazy(loadExportRecsModal)
 const AddRecommendationModal = lazy(loadAddRecommendationModal)
 const SettingsModal = lazy(loadSettingsModal)
 const FriendsModal = lazy(loadFriendsModal)
@@ -63,8 +77,8 @@ function getRoute() {
     return { page: 'profile', username }
   }
 
-  // 3. Community Feed route: /feed or #/feed or #/app or #/my-recs or #/shared
-  if (path === '/feed' || hash === '#/feed' || hash === '#/app' || hash === '#/my-recs' || hash === '#/shared' || hash === '#shared') {
+  // 3. Community Feed route: /feed or #/feed or #/app or #/my-recs or #/shared or #/rika
+  if (path === '/feed' || hash === '#/feed' || hash === '#/app' || hash === '#/my-recs' || hash === '#/shared' || hash === '#shared' || hash === '#/rika' || hash === '#rika') {
     return { page: 'feed', username: null }
   }
 
@@ -74,6 +88,7 @@ function getRoute() {
 
 function MainContent() {
   const { user, profile, loading, signInWithGoogle, signOut, isAuthenticating } = useAuth()
+  const { myItems = [], upvotedItems = [], myPrivateItems = [] } = useItems() || {}
   const { unreadCount = 0 } = useFriends() || {}
 
   // Track active route derived from URL (path / hash)
@@ -82,6 +97,9 @@ function MainContent() {
   // Navigation and search state within the app dashboard
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window !== 'undefined') {
+      if (window.location.hash === '#/rika' || window.location.hash === '#rika') {
+        return 'rika'
+      }
       if (window.location.hash === '#/shared' || window.location.hash === '#shared') {
         return 'shared'
       }
@@ -94,6 +112,10 @@ function MainContent() {
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
   const [feedSortBy, setFeedSortBy] = useState('overall') // 'overall' | 'recent'
+  const [feedCategoryOverride, setFeedCategoryOverride] = useState({ category: null, token: 0 })
+  const [rikaPrefill, setRikaPrefill] = useState({ text: '', item: null, token: 0 })
+  const [isRikaExportOpen, setIsRikaExportOpen] = useState(false)
+  const [rikaExportPreset, setRikaExportPreset] = useState(null)
 
   useEffect(() => {
     if (!searchQuery) {
@@ -145,7 +167,149 @@ function MainContent() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [addModalInitialPrivate, setAddModalInitialPrivate] = useState(false)
   const [addModalInitialCategory, setAddModalInitialCategory] = useState('movie')
+  const [addModalInitialTitle, setAddModalInitialTitle] = useState('')
+  const [addModalInitialLink, setAddModalInitialLink] = useState('')
+  const [addModalShareToken, setAddModalShareToken] = useState(0)
+  const [addModalResolvedTitle, setAddModalResolvedTitle] = useState('')
+  const [isResolvingShareTitle, setIsResolvingShareTitle] = useState(false)
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
+  const isAddModalDirtyRef = useRef(false)
+  const isAddModalOpenRef = useRef(false)
+  const titleFetchAbortRef = useRef(null)
+  const userRef = useRef(user)
+  const loadingRef = useRef(loading)
+
+  useEffect(() => {
+    isAddModalOpenRef.current = isAddModalOpen
+  }, [isAddModalOpen])
+
+  useEffect(() => {
+    userRef.current = user
+    loadingRef.current = loading
+  }, [user, loading])
+
+  const openShareInModal = useCallback((share) => {
+    if (!share) return
+    if (isAddModalOpenRef.current && isAddModalDirtyRef.current) {
+      const confirmed = window.confirm('Replace your unsaved recommendation with the newly shared link?')
+      if (!confirmed) return
+    }
+
+    if (titleFetchAbortRef.current) {
+      titleFetchAbortRef.current.abort()
+      titleFetchAbortRef.current = null
+    }
+
+    setAddModalInitialPrivate(false)
+    setAddModalInitialCategory(share.category || 'other')
+    setAddModalInitialTitle(share.title || '')
+    setAddModalInitialLink(share.link || '')
+    setAddModalResolvedTitle('')
+    setAddModalShareToken((t) => t + 1)
+    setIsAddModalOpen(true)
+
+    if (typeof window !== 'undefined' && window.location.pathname === '/') {
+      navigate('/feed')
+    }
+
+    if (!share.title && share.link) {
+      const controller = new AbortController()
+      titleFetchAbortRef.current = controller
+      setIsResolvingShareTitle(true)
+      fetchLinkTitle(share.link, controller.signal)
+        .then((resolved) => {
+          if (titleFetchAbortRef.current !== controller) return
+          setAddModalResolvedTitle(resolved || '')
+          setIsResolvingShareTitle(false)
+        })
+        .catch(() => {
+          if (titleFetchAbortRef.current !== controller) return
+          setIsResolvingShareTitle(false)
+        })
+    } else {
+      setIsResolvingShareTitle(false)
+    }
+  }, [])
+
+  const handleIncomingShare = useCallback((rawShare) => {
+    const share = parseIncomingShare({
+      subject: rawShare?.subject,
+      title: rawShare?.title,
+      text: rawShare?.text,
+      url: rawShare?.url || rawShare?.link || '',
+    })
+    if (!share) return
+    if (typeof rawShare?.receivedAt === 'number' && rawShare.receivedAt > 0) {
+      share.receivedAt = rawShare.receivedAt
+    }
+
+    if (!userRef.current) {
+      stashPendingShare(share)
+      if (!loadingRef.current) {
+        showToast({
+          message: 'Sign in to add your shared link.'
+        })
+      }
+      return
+    }
+
+    openShareInModal(share)
+  }, [openShareInModal, showToast])
+
+  // Consume Incoming Share from URL query params and Android bridge
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const urlShare = extractShareFromSearch(window.location.search)
+    if (urlShare) {
+      stripShareQueryParams()
+      handleIncomingShare(urlShare)
+    }
+
+    const onNativeShare = (event) => {
+      if (event?.detail) {
+        window.__RECUMEND_PENDING_SHARE__ = null
+        handleIncomingShare(event.detail)
+      }
+    }
+    window.addEventListener('recumend:incoming-share', onNativeShare)
+
+    if (window.__RECUMEND_PENDING_SHARE__) {
+      const buffered = window.__RECUMEND_PENDING_SHARE__
+      window.__RECUMEND_PENDING_SHARE__ = null
+      handleIncomingShare(buffered)
+    }
+
+    if (typeof window.RecumendShareBridge?.markReady === 'function') {
+      try {
+        window.RecumendShareBridge.markReady()
+      } catch {
+        // ignore bridge error
+      }
+    }
+
+    return () => {
+      window.removeEventListener('recumend:incoming-share', onNativeShare)
+      if (titleFetchAbortRef.current) {
+        titleFetchAbortRef.current.abort()
+      }
+    }
+  }, [handleIncomingShare])
+
+  // Auto-open stashed Incoming Share once auth session finishes loading
+  useEffect(() => {
+    if (loading) return
+    const pending = readPendingShare()
+    if (!pending) return
+    if (!user) {
+      showToast({
+        message: 'Sign in to add your shared link.'
+      })
+      return
+    }
+    clearPendingShare()
+    openShareInModal(pending)
+  }, [loading, user, openShareInModal, showToast])
 
   // Network offline/online monitoring
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false)
@@ -180,6 +344,8 @@ function MainContent() {
         loadCommunityFeed,
         loadMyRecommendations,
         loadSharedWithMe,
+        loadRikaTab,
+        loadExportRecsModal,
         loadAddRecommendationModal,
         loadFriendsModal,
         loadSettingsModal,
@@ -238,6 +404,8 @@ function MainContent() {
         setActiveTab('my-recs')
       } else if (window.location.hash === '#/shared' || window.location.hash === '#shared') {
         setActiveTab('shared')
+      } else if (window.location.hash === '#/rika' || window.location.hash === '#rika') {
+        setActiveTab('rika')
       } else if (nextRoute.page === 'feed' && !window.location.hash) {
         setActiveTab('feed')
       }
@@ -251,13 +419,19 @@ function MainContent() {
     }
   }, [])
 
-  // Enforce authentication for private tabs: 'my-recs' and 'shared'
+  // Enforce authentication for private tabs: 'my-recs', 'shared', and 'rika'
   useEffect(() => {
     if (loading) return
 
     const hash = typeof window !== 'undefined' ? window.location.hash : ''
-    const isPrivateHash = hash === '#/my-recs' || hash === '#my-recs' || hash === '#/shared' || hash === '#shared'
-    const isPrivateTab = activeTab === 'my-recs' || activeTab === 'shared'
+    const isPrivateHash =
+      hash === '#/my-recs' ||
+      hash === '#my-recs' ||
+      hash === '#/shared' ||
+      hash === '#shared' ||
+      hash === '#/rika' ||
+      hash === '#rika'
+    const isPrivateTab = activeTab === 'my-recs' || activeTab === 'shared' || activeTab === 'rika'
 
     if (!user && (isPrivateHash || isPrivateTab)) {
       if (typeof window !== 'undefined') {
@@ -268,12 +442,33 @@ function MainContent() {
     }
   }, [user, loading, activeTab, signInWithGoogle])
 
+  const closeAddModal = useCallback(() => {
+    isAddModalDirtyRef.current = false
+    if (titleFetchAbortRef.current) {
+      titleFetchAbortRef.current.abort()
+      titleFetchAbortRef.current = null
+    }
+    setIsAddModalOpen(false)
+    setAddModalInitialTitle('')
+    setAddModalInitialLink('')
+    setAddModalResolvedTitle('')
+    setIsResolvingShareTitle(false)
+  }, [])
+
   // Open add modal or prompt Google login if guest
   const handleOpenAddModal = (options = {}) => {
     if (!user) {
       signInWithGoogle()
       return
     }
+    if (titleFetchAbortRef.current) {
+      titleFetchAbortRef.current.abort()
+      titleFetchAbortRef.current = null
+    }
+    setAddModalInitialTitle('')
+    setAddModalInitialLink('')
+    setAddModalResolvedTitle('')
+    setIsResolvingShareTitle(false)
     setAddModalInitialPrivate(Boolean(options?.isPrivate))
     setAddModalInitialCategory(options?.category && options.category !== 'all' ? options.category : 'movie')
     setIsAddModalOpen(true)
@@ -292,6 +487,38 @@ function MainContent() {
     setSharingItem(item)
     setIsShareModalOpen(true)
   }, [user, signInWithGoogle])
+
+  const handleAskRika = useCallback((item) => {
+    if (!user) {
+      signInWithGoogle()
+      return
+    }
+    const seed = formatCardSeedPrompt(item)
+    setRikaPrefill((prev) => ({
+      text: seed,
+      item: item || null,
+      token: prev.token + 1,
+    }))
+    navigate('/feed#/rika')
+    setActiveTab('rika')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [user, signInWithGoogle])
+
+  const handleRikaOpenExport = useCallback((preset) => {
+    setRikaExportPreset(preset || null)
+    setIsRikaExportOpen(true)
+  }, [])
+
+  const handleRikaNavigateFeed = useCallback(({ category = 'all', sortBy = 'overall' } = {}) => {
+    setFeedSortBy(sortBy === 'recent' ? 'recent' : 'overall')
+    setFeedCategoryOverride((prev) => ({
+      category: category || 'all',
+      token: prev.token + 1,
+    }))
+    navigate('/feed')
+    setActiveTab('feed')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   // Keep latest route/tab/toast state in a ref so the native back-button listener stays mounted without re-attaching
   const backNavStateRef = useRef({ routePage: route.page, activeTab, showToast })
@@ -338,18 +565,18 @@ function MainContent() {
 
   // Lock background scroll while any root modal is open
   useEffect(() => {
-    const hasModal = isAddModalOpen || isSettingsModalOpen || isShareModalOpen || isFriendsModalOpen
+    const hasModal = isAddModalOpen || isSettingsModalOpen || isShareModalOpen || isFriendsModalOpen || isRikaExportOpen
     if (!hasModal || typeof document === 'undefined') return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prev
     }
-  }, [isAddModalOpen, isSettingsModalOpen, isShareModalOpen, isFriendsModalOpen])
+  }, [isAddModalOpen, isSettingsModalOpen, isShareModalOpen, isFriendsModalOpen, isRikaExportOpen])
 
   // Register open modal dismissals with back-button stack (LIFO)
   useEffect(() => {
-    if (isAddModalOpen) return registerBackHandler(() => setIsAddModalOpen(false))
+    if (isAddModalOpen) return registerBackHandler(closeAddModal)
   }, [isAddModalOpen])
 
   useEffect(() => {
@@ -363,6 +590,13 @@ function MainContent() {
   useEffect(() => {
     if (isFriendsModalOpen) return registerBackHandler(() => setIsFriendsModalOpen(false))
   }, [isFriendsModalOpen])
+
+  useEffect(() => {
+    if (isRikaExportOpen) return registerBackHandler(() => {
+      setIsRikaExportOpen(false)
+      setRikaExportPreset(null)
+    })
+  }, [isRikaExportOpen])
 
   // AtmosphereBackground stays permanently mounted across ALL routes
   return (
@@ -449,6 +683,12 @@ function MainContent() {
                   return
                 }
                 navigate('/feed#/shared')
+              } else if (tab === 'rika') {
+                if (!user) {
+                  signInWithGoogle()
+                  return
+                }
+                navigate('/feed#/rika')
               } else {
                 navigate('/feed')
               }
@@ -489,19 +729,20 @@ function MainContent() {
               }
             }}
             onOpenShare={handleOpenShare}
+            onAskRika={handleAskRika}
             onToast={showToast}
           />
         ) : (
           <>
             {/* Tab Switcher */}
-            <div className="flex items-center gap-2 border-b border-white/[0.08] pb-4">
+            <div className="flex items-center gap-2 border-b border-white/[0.08] pb-4 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => {
                   navigate('/feed')
                   setActiveTab('feed')
                 }}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'feed'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
@@ -521,7 +762,7 @@ function MainContent() {
                   navigate('/feed#/my-recs')
                   setActiveTab('my-recs')
                 }}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'my-recs'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
@@ -541,7 +782,7 @@ function MainContent() {
                   navigate('/feed#/shared')
                   setActiveTab('shared')
                 }}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
                   activeTab === 'shared'
                     ? 'bg-white text-black font-bold shadow-sm'
                     : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
@@ -555,6 +796,26 @@ function MainContent() {
                   </span>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    signInWithGoogle()
+                    return
+                  }
+                  navigate('/feed#/rika')
+                  setActiveTab('rika')
+                }}
+                className={`shrink-0 flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-full transition-colors duration-75 cursor-pointer min-h-[38px] ${
+                  activeTab === 'rika'
+                    ? 'bg-white text-black font-bold shadow-sm'
+                    : 'bg-[#141414]/95 border border-white/10 text-white hover:bg-[#1A1A1A]'
+                }`}
+              >
+                <Sparkles className={`w-4 h-4 ${activeTab === 'rika' ? 'text-amber-500' : 'text-amber-400'}`} />
+                <span>Rika</span>
+              </button>
             </div>
 
             {/* Tab Views */}
@@ -563,8 +824,11 @@ function MainContent() {
                 searchQuery={debouncedSearchQuery}
                 sortBy={feedSortBy}
                 onSortChange={setFeedSortBy}
+                externalCategory={feedCategoryOverride.category}
+                externalCategoryToken={feedCategoryOverride.token}
                 onOpenAddModal={handleOpenAddModal}
                 onOpenShare={handleOpenShare}
+                onAskRika={handleAskRika}
                 onSelectUser={(creator) => {
                   if (creator?.username) {
                     navigate(`/u/${creator.username}`)
@@ -579,6 +843,7 @@ function MainContent() {
                   onOpenAddModal={handleOpenAddModal}
                   searchQuery={debouncedSearchQuery}
                   onOpenShare={handleOpenShare}
+                  onAskRika={handleAskRika}
                   onSelectUser={(creator) => {
                     if (creator?.username) {
                       navigate(`/u/${creator.username}`)
@@ -600,6 +865,21 @@ function MainContent() {
                       navigate(`/u/${creator.username}`)
                     }
                   }}
+                />
+              )}
+            </div>
+
+            <div className={activeTab === 'rika' ? 'block' : 'hidden'}>
+              {user && (
+                <RikaTab
+                  isActive={activeTab === 'rika'}
+                  prefillText={rikaPrefill.text}
+                  prefillItem={rikaPrefill.item}
+                  prefillToken={rikaPrefill.token}
+                  onClearPrefill={() => setRikaPrefill((prev) => ({ ...prev, text: '', item: null }))}
+                  onOpenExport={handleRikaOpenExport}
+                  onNavigateFeed={handleRikaNavigateFeed}
+                  onToast={showToast}
                 />
               )}
             </div>
@@ -649,8 +929,16 @@ function MainContent() {
             isOpen={isAddModalOpen}
             initialPrivate={addModalInitialPrivate}
             initialCategory={addModalInitialCategory}
+            initialTitle={addModalInitialTitle}
+            initialLink={addModalInitialLink}
+            shareToken={addModalShareToken}
+            resolvedTitle={addModalResolvedTitle}
+            isResolvingTitle={isResolvingShareTitle}
+            onDirtyChange={(dirty) => {
+              isAddModalDirtyRef.current = dirty
+            }}
             onSuccess={handleAddSuccess}
-            onClose={() => setIsAddModalOpen(false)}
+            onClose={closeAddModal}
           />
         )}
 
@@ -691,6 +979,22 @@ function MainContent() {
                 navigate(`/u/${u.username}`)
               }
             }}
+          />
+        )}
+
+        {isRikaExportOpen && (
+          <ExportRecsModal
+            isOpen={isRikaExportOpen}
+            onClose={() => {
+              setIsRikaExportOpen(false)
+              setRikaExportPreset(null)
+            }}
+            userProfile={profile}
+            myItems={myItems}
+            upvotedItems={upvotedItems}
+            myPrivateItems={myPrivateItems}
+            initialPreset={rikaExportPreset}
+            onToast={showToast}
           />
         )}
       </Suspense>

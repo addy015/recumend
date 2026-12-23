@@ -1,9 +1,100 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { handleRikaRequest } from './api/rika.js'
+import linkTitleHandler from './api/link-title.js'
+
+// Local dev middleware so POST /api/rika and GET /api/link-title work directly under `npm run dev`
+function localRikaApiPlugin() {
+  return {
+    name: 'local-rika-api',
+    configureServer(server) {
+      server.middlewares.use('/api/link-title', async (req, res) => {
+        const parsed = new URL(req.url || '/', 'http://localhost')
+        req.query = Object.fromEntries(parsed.searchParams.entries())
+        const resShim = {
+          setHeader: (k, v) => res.setHeader(k, v),
+          status: (code) => {
+            res.statusCode = code
+            return resShim
+          },
+          json: (payload) => {
+            if (!res.getHeader('Content-Type')) {
+              res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            }
+            res.end(JSON.stringify(payload))
+          },
+        }
+        try {
+          await linkTitleHandler(req, resShim)
+        } catch {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: 'Local link-title API error' }))
+        }
+      })
+
+      server.middlewares.use('/api/rika', (req, res) => {
+        const MAX_DEV_BODY = 64 * 1024
+        const chunks = []
+        let totalBytes = 0
+        let tooLarge = false
+        req.on('data', (chunk) => {
+          totalBytes += chunk.length
+          if (totalBytes > MAX_DEV_BODY) {
+            tooLarge = true
+            chunks.length = 0
+            return
+          }
+          if (!tooLarge) chunks.push(chunk)
+        })
+        req.on('end', async () => {
+          if (tooLarge) {
+            res.statusCode = 413
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'Request payload too large.' }))
+            return
+          }
+          const env = { ...process.env, ...loadEnv(server.config.mode, process.cwd(), '') }
+          let parsedBody = null
+          if (chunks.length > 0) {
+            try {
+              parsedBody = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+            } catch {
+              res.statusCode = 400
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ error: 'Invalid JSON request body.' }))
+              return
+            }
+          }
+          try {
+            const result = await handleRikaRequest({
+              method: req.method,
+              headers: req.headers || {},
+              body: parsedBody,
+              env,
+            })
+            res.statusCode = result.status
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            res.setHeader('Cache-Control', 'no-store')
+            if (result.body === null) {
+              res.end()
+              return
+            }
+            res.end(JSON.stringify(result.body))
+          } catch (err) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: err?.message || 'Local Rika API error' }))
+          }
+        })
+      })
+    },
+  }
+}
 
 // Vite project configuration
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), localRikaApiPlugin()],
   // Local development server settings
   server: {
     port: 5174,

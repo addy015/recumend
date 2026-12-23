@@ -9,9 +9,12 @@ export default function CommunityFeed({
   searchQuery = "",
   sortBy = "overall",
   onSortChange,
+  externalCategory = null,
+  externalCategoryToken = 0,
   onOpenAddModal,
   onSelectUser,
   onOpenShare,
+  onAskRika,
 }) {
   const {
     items,
@@ -21,7 +24,15 @@ export default function CommunityFeed({
     loadMorePublicItems,
   } = useItems();
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [prevExtToken, setPrevExtToken] = useState(externalCategoryToken);
   const loadMoreRef = useRef(null);
+
+  if (externalCategoryToken !== prevExtToken) {
+    setPrevExtToken(externalCategoryToken);
+    if (externalCategoryToken && externalCategory) {
+      setSelectedCategory(externalCategory);
+    }
+  }
 
   useEffect(() => {
     if (!hasMorePublicItems || loadingMore) return;
@@ -186,6 +197,7 @@ export default function CommunityFeed({
               isLeaderboard={sortBy === "overall"}
               onSelectUser={onSelectUser}
               onOpenShare={onOpenShare}
+              onAskRika={onAskRika}
             />
           ))
         )}

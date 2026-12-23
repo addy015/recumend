@@ -1,5 +1,5 @@
-import React, { memo } from "react";
-import { ArrowBigUp, ExternalLink, Lock, Share2 } from "lucide-react";
+import React, { memo, useState, useRef, useEffect } from "react";
+import { ArrowBigUp, ExternalLink, Lock, Share2, MoreVertical, Sparkles } from "lucide-react";
 import { useItems } from "../context/ItemContext";
 import { useAuth } from "../context/AuthContext";
 import { CATEGORIES, getCategoryBadgeClass } from "../constants/categories";
@@ -17,9 +17,30 @@ function ItemCard({
   onSelectUser,
   isLeaderboard = false,
   onOpenShare,
+  onAskRika,
 }) {
   const { userRecs, toggleRecommend } = useItems();
   const { user, signInWithGoogle } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [menuOpen]);
 
   // The creator's upvote is permanently locked at +1
   const isOwner = Boolean(user?.id && item.created_by === user.id);
@@ -48,7 +69,9 @@ function ItemCard({
 
   return (
     <article
-      className={`group rounded-2xl card-auto-visibility flex flex-col sm:flex-row items-stretch sm:items-start justify-between gap-3 sm:gap-4 transition-all duration-150 shadow-sm taste-card ${
+      className={`group rounded-2xl ${
+        menuOpen ? "relative z-30 taste-card-menu-open" : "relative z-0 card-auto-visibility"
+      } flex flex-col sm:flex-row items-stretch sm:items-start justify-between gap-3 sm:gap-4 transition-all duration-150 shadow-sm taste-card ${
         hasNote ? "p-4 sm:p-5" : "py-3.5 px-4 sm:py-3.5 sm:px-5"
       } ${
         isLeaderboard && rank === 1
@@ -168,7 +191,7 @@ function ItemCard({
       {/* Action Buttons & Curator Footer on Mobile / Inline on Desktop */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-stretch sm:self-center justify-between sm:justify-end pt-2 sm:pt-0 border-t border-white/[0.06] sm:border-t-0">
         {/* Creator Username (Bottom left on mobile, hidden on desktop if empty) */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none">
           {item.creator?.username ? (
             <button
               type="button"
@@ -176,7 +199,7 @@ function ItemCard({
                 e.stopPropagation();
                 onSelectUser?.(item.creator);
               }}
-              className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-white transition-colors cursor-pointer group/user py-1"
+              className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-white transition-colors cursor-pointer group/user py-1 min-w-0 max-w-full"
               aria-label={`View @${item.creator.username}'s public profile`}
             >
               <img
@@ -267,6 +290,40 @@ function ItemCard({
               </span>
             )}
           </button>
+
+          {/* 3-Dot More Menu (Ask Rika) */}
+          {onAskRika && (
+            <div className={`relative ${menuOpen ? "z-40" : ""}`} ref={menuRef}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((prev) => !prev);
+                }}
+                className="p-2.5 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white border border-white/[0.1] rounded-xl cursor-pointer min-h-[40px] flex items-center justify-center transition-colors"
+                aria-label="More options"
+              >
+                <MoreVertical className="w-4 h-4 text-zinc-400" />
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpen(false);
+                      onAskRika(item);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-amber-300 hover:text-amber-200 hover:bg-amber-400/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px] font-medium"
+                  >
+                    <Sparkles className="w-4 h-4 text-amber-400" />
+                    <span>Ask Rika</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </article>

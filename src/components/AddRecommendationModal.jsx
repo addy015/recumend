@@ -16,6 +16,12 @@ export default function AddRecommendationModal({
   onClose,
   initialPrivate = false,
   initialCategory = 'movie',
+  initialTitle = '',
+  initialLink = '',
+  shareToken = 0,
+  resolvedTitle = '',
+  isResolvingTitle = false,
+  onDirtyChange,
   onSuccess
 }) {
   const { items, myPrivateItems = [], addItem, toggleRecommend, userRecs, isVaultSyncing } = useItems()
@@ -24,13 +30,14 @@ export default function AddRecommendationModal({
   // Ref to title input for auto-focus
   const titleInputRef = useRef(null)
   const backdropMouseDownRef = useRef(false)
+  const hasUserEditedTitleRef = useRef(false)
 
   // Form input fields
-  const [title, setTitle] = useState('')
-  const [category, setCategory] = useState(initialCategory || 'movie')
+  const [title, setTitle] = useState(initialTitle || '')
+  const [category, setCategory] = useState(initialCategory && initialCategory !== 'all' ? initialCategory : 'movie')
   const [customCategory, setCustomCategory] = useState('')
   const [note, setNote] = useState('')
-  const [linkOrExtra, setLinkOrExtra] = useState('')
+  const [linkOrExtra, setLinkOrExtra] = useState(initialLink || '')
   const [isPrivate, setIsPrivate] = useState(Boolean(initialPrivate))
   const [status, setStatus] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -38,16 +45,18 @@ export default function AddRecommendationModal({
   const [duplicateCandidate, setDuplicateCandidate] = useState(null)
   const [pendingPrivatePayload, setPendingPrivatePayload] = useState(null)
   const [prevOpen, setPrevOpen] = useState(isOpen)
+  const [prevShareToken, setPrevShareToken] = useState(shareToken)
 
-  // Reset and initialize form state when modal opens (handles external/hardware-back closes cleanly)
-  if (isOpen !== prevOpen) {
+  // Reset and initialize form state when modal opens or a new Incoming Share arrives
+  if (isOpen !== prevOpen || (isOpen && shareToken !== prevShareToken)) {
     setPrevOpen(isOpen)
+    setPrevShareToken(shareToken)
     if (isOpen) {
-      setTitle('')
+      setTitle(initialTitle || '')
       setCategory(initialCategory && initialCategory !== 'all' ? initialCategory : 'movie')
       setCustomCategory('')
       setNote('')
-      setLinkOrExtra('')
+      setLinkOrExtra(initialLink || '')
       setIsPrivate(Boolean(initialPrivate))
       setStatus(null)
       setIsSubmitting(false)
@@ -57,18 +66,35 @@ export default function AddRecommendationModal({
     }
   }
 
-  // Auto-focus title input when modal opens
+  // Apply asynchronously resolved share title only if user hasn't started typing in title
+  useEffect(() => {
+    if (!isOpen || !resolvedTitle || hasUserEditedTitleRef.current) return
+    setTitle((prev) => (prev.trim() === '' ? resolvedTitle : prev))
+  }, [isOpen, resolvedTitle])
+
+  // Notify parent when modal has unsaved user edits (guards incoming share overwrite)
+  useEffect(() => {
+    if (!onDirtyChange) return
+    const isDirty = isOpen && Boolean(
+      title.trim() || note.trim() || linkOrExtra.trim() || customCategory.trim()
+    )
+    onDirtyChange(isDirty)
+  }, [isOpen, title, note, linkOrExtra, customCategory, onDirtyChange])
+
+  // Auto-focus title input and reset title-edit guard when modal opens or share changes
   useEffect(() => {
     if (isOpen) {
+      hasUserEditedTitleRef.current = false
       const timer = setTimeout(() => {
         titleInputRef.current?.focus()
       }, 50)
       return () => clearTimeout(timer)
     }
-  }, [isOpen])
+  }, [isOpen, shareToken])
 
   // Clear inputs and error messages
   const resetForm = useCallback(() => {
+    hasUserEditedTitleRef.current = false
     setTitle('')
     setCategory(initialCategory && initialCategory !== 'all' ? initialCategory : 'movie')
     setCustomCategory('')
@@ -414,9 +440,16 @@ export default function AddRecommendationModal({
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Title Input */}
             <div>
-              <label htmlFor="add-rec-title" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                Title / Name
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="add-rec-title" className="block text-xs font-semibold text-zinc-300">
+                  Title / Name
+                </label>
+                {isResolvingTitle && !title.trim() && (
+                  <span className="text-[11px] text-zinc-400 animate-pulse">
+                    Fetching title...
+                  </span>
+                )}
+              </div>
               <input
                 ref={titleInputRef}
                 id="add-rec-title"
@@ -426,8 +459,11 @@ export default function AddRecommendationModal({
                 maxLength={200}
                 autoFocus
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Severance, Interstellar, Atomic Habits..."
+                onChange={(e) => {
+                  hasUserEditedTitleRef.current = true
+                  setTitle(e.target.value)
+                }}
+                placeholder={isResolvingTitle ? 'Fetching title from link...' : 'e.g. Severance, Interstellar, Atomic Habits...'}
                 className="w-full bg-[#1A1A1A] border border-white/[0.1] px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 rounded-xl focus:outline-none focus:border-white/30 transition-colors"
               />
             </div>

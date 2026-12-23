@@ -72,6 +72,11 @@ header {
   transform: translateY(-2px);
 }
 
+.taste-card-menu-open,
+.taste-card-menu-open:hover {
+  transform: none !important;
+}
+
 .btn-press {
   transition: transform 0.12s ease;
 }

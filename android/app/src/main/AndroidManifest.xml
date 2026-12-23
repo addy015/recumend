@@ -30,6 +30,13 @@
                 <data android:scheme="recumend" android:host="auth-callback" />
             </intent-filter>
 
+            <!-- Android Share Sheet target for incoming links and text -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
         </activity>
 
         <provider

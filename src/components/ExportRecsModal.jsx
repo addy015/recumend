@@ -10,12 +10,33 @@ export default function ExportRecsModal({
   myItems = [],
   upvotedItems = [],
   myPrivateItems = [],
+  initialPreset = null,
   onToast
 }) {
-  const [includeCreated, setIncludeCreated] = useState(true)
-  const [includeUpvoted, setIncludeUpvoted] = useState(true)
-  const [includePrivate, setIncludePrivate] = useState(false)
-  const [format, setFormat] = useState('pdf') // 'pdf' | 'txt'
+  const [includeCreated, setIncludeCreated] = useState(
+    initialPreset?.includeCreated !== undefined ? Boolean(initialPreset.includeCreated) : true
+  )
+  const [includeUpvoted, setIncludeUpvoted] = useState(
+    initialPreset?.includeUpvoted !== undefined ? Boolean(initialPreset.includeUpvoted) : true
+  )
+  const [includePrivate, setIncludePrivate] = useState(
+    initialPreset?.includePrivate !== undefined ? Boolean(initialPreset.includePrivate) : false
+  )
+  const [format, setFormat] = useState(initialPreset?.format === 'txt' ? 'txt' : 'pdf') // 'pdf' | 'txt'
+  const [prevOpenPresetKey, setPrevOpenPresetKey] = useState('')
+
+  const openPresetKey = isOpen && initialPreset
+    ? `${initialPreset.includeCreated}:${initialPreset.includeUpvoted}:${initialPreset.includePrivate}:${initialPreset.format}`
+    : ''
+  if (openPresetKey && openPresetKey !== prevOpenPresetKey) {
+    setPrevOpenPresetKey(openPresetKey)
+    if (initialPreset.includeCreated !== undefined) setIncludeCreated(Boolean(initialPreset.includeCreated))
+    if (initialPreset.includeUpvoted !== undefined) setIncludeUpvoted(Boolean(initialPreset.includeUpvoted))
+    if (initialPreset.includePrivate !== undefined) setIncludePrivate(Boolean(initialPreset.includePrivate))
+    if (initialPreset.format === 'txt' || initialPreset.format === 'pdf') setFormat(initialPreset.format)
+  } else if (!isOpen && prevOpenPresetKey) {
+    setPrevOpenPresetKey('')
+  }
 
   const backdropMouseDownRef = useRef(false)
 

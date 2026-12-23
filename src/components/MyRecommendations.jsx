@@ -25,6 +25,7 @@ import {
   ChevronsDown,
   Check,
   Download,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useItems } from "../context/ItemContext";
@@ -46,6 +47,7 @@ export default function MyRecommendations({
   searchQuery = "",
   onOpenShare,
   onSelectUser,
+  onAskRika,
   onToast,
 }) {
   const { user, profile } = useAuth();
@@ -915,7 +917,7 @@ export default function MyRecommendations({
                     isMenuActive ? "" : "card-auto-visibility"
                   } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
-                  } ${
+                  } ${isMenuActive ? "taste-card-menu-open" : ""} ${
                     isItemWatched
                       ? "opacity-50 hover:opacity-75"
                       : "opacity-100"
@@ -1064,6 +1066,20 @@ export default function MyRecommendations({
 
                         {isMenuActive && (
                           <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                            {onAskRika && !item._decryptionFailed && item.title !== "[Encrypted Item]" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  onAskRika(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-amber-300 hover:text-amber-200 hover:bg-amber-400/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px] font-medium"
+                              >
+                                <Sparkles className="w-4 h-4 text-amber-400" />
+                                <span>Ask Rika</span>
+                              </button>
+                            )}
+
                             {/* Move to Top */}
                             <button
                               type="button"
@@ -1182,7 +1198,7 @@ export default function MyRecommendations({
                     isMenuActive ? "" : "card-auto-visibility"
                   } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
-                  } ${
+                  } ${isMenuActive ? "taste-card-menu-open" : ""} ${
                     isItemWatched
                       ? "opacity-50 hover:opacity-75"
                       : "opacity-100"
@@ -1407,6 +1423,20 @@ export default function MyRecommendations({
 
                         {isMenuActive && (
                           <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                            {onAskRika && !item._decryptionFailed && item.title !== "[Encrypted Item]" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  onAskRika(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-amber-300 hover:text-amber-200 hover:bg-amber-400/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px] font-medium"
+                              >
+                                <Sparkles className="w-4 h-4 text-amber-400" />
+                                <span>Ask Rika</span>
+                              </button>
+                            )}
+
                             {/* Move to Top */}
                             <button
                               type="button"
@@ -1528,7 +1558,7 @@ export default function MyRecommendations({
                     isMenuActive ? "" : "card-auto-visibility"
                   } p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-150 taste-card ${
                     isMenuActive ? "relative z-30" : "relative z-0"
-                  } ${
+                  } ${isMenuActive ? "taste-card-menu-open" : ""} ${
                     isItemWatched
                       ? "opacity-50 hover:opacity-75"
                       : "opacity-100"
@@ -1705,6 +1735,20 @@ export default function MyRecommendations({
 
                         {isMenuActive && (
                           <div className="absolute right-0 mt-1.5 w-44 bg-[#141414] border border-white/[0.12] p-1.5 shadow-2xl rounded-2xl z-50 text-xs space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                            {onAskRika && !item._decryptionFailed && item.title !== "[Encrypted Item]" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  onAskRika(item);
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-amber-300 hover:text-amber-200 hover:bg-amber-400/10 rounded-xl text-left transition-colors cursor-pointer min-h-[36px] font-medium"
+                              >
+                                <Sparkles className="w-4 h-4 text-amber-400" />
+                                <span>Ask Rika</span>
+                              </button>
+                            )}
+
                             {/* Move to Top */}
                             <button
                               type="button"

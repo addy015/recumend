@@ -10,7 +10,7 @@ import { downloadRecsText, printRecsAsPdf } from '../lib/exportUtils'
 import ItemCard from './ItemCard'
 
 // Public user profile page showing curated recommendations for /u/:username
-export default function UserProfileView({ username, onBack, onSelectUser, onOpenShare, onToast }) {
+export default function UserProfileView({ username, onBack, onSelectUser, onOpenShare, onAskRika, onToast }) {
   const { user, signInWithGoogle } = useAuth()
   const { items } = useItems()
   const {
@@ -328,7 +328,7 @@ export default function UserProfileView({ username, onBack, onSelectUser, onOpen
           )}
 
           {/* Download Recs Button & Menu */}
-          <div className="relative" ref={downloadMenuRef}>
+          <div className={`relative ${isDownloadMenuOpen ? "z-30" : ""}`} ref={downloadMenuRef}>
             <button
               type="button"
               disabled={userItems.length === 0}
@@ -465,6 +465,7 @@ export default function UserProfileView({ username, onBack, onSelectUser, onOpen
                 isLeaderboard={false}
                 onSelectUser={onSelectUser}
                 onOpenShare={onOpenShare}
+                onAskRika={onAskRika}
               />
             ))}
           </div>
