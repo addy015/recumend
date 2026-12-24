@@ -439,10 +439,20 @@ export async function handleRikaRequest({ method, headers = {}, body = null, env
   if (rawByokKey.length > MAX_BYOK_KEY_CHARS) {
     return { status: 400, body: { error: 'BYOK API key is too long.' } }
   }
+  if (rawByokKey.length > 0 && rawByokKey.length < 10) {
+    return { status: 400, body: { error: 'BYOK API key looks too short (min 10 characters).' } }
+  }
+  if (rawByokKey.length > 0 && !/^[\x21-\x7E]+$/.test(rawByokKey)) {
+    return { status: 400, body: { error: 'BYOK API key contains invalid whitespace or characters.' } }
+  }
   const byokKey = rawByokKey
-  const rawByokProvider = String(headers['x-rika-byok-provider'] || headers['X-Rika-Byok-Provider'] || 'gemini').trim().toLowerCase()
-  const byokProvider = VALID_BYOK_PROVIDERS.has(rawByokProvider) ? rawByokProvider : 'gemini'
   const usingByok = byokKey.length >= 10
+  const rawByokProviderHeader = headers['x-rika-byok-provider'] ?? headers['X-Rika-Byok-Provider']
+  const rawByokProvider = rawByokProviderHeader != null ? String(rawByokProviderHeader).trim().toLowerCase() : 'gemini'
+  if (usingByok && rawByokProvider && !VALID_BYOK_PROVIDERS.has(rawByokProvider)) {
+    return { status: 400, body: { error: 'Unsupported BYOK provider. Choose Gemini, Groq, or OpenRouter.' } }
+  }
+  const byokProvider = VALID_BYOK_PROVIDERS.has(rawByokProvider) ? rawByokProvider : 'gemini'
 
   // Defense-in-depth burst/cooldown check before touching DB or AI providers
   const burst = checkBurstLimit(user.id, { usingByok })
@@ -612,11 +622,19 @@ export async function handleRikaRequest({ method, headers = {}, body = null, env
     }
   }
 
-  const status = lastErr?.status === 429 ? 429 : 502
+  const upstreamStatus = lastErr?.status
+  const status = usingByok && (upstreamStatus === 400 || upstreamStatus === 401 || upstreamStatus === 403 || upstreamStatus === 429)
+    ? upstreamStatus
+    : upstreamStatus === 429
+    ? 429
+    : 502
+  const errorMsg = usingByok && (upstreamStatus === 401 || upstreamStatus === 403)
+    ? `Invalid or unauthorized ${byokProvider} API key. Check Rika Settings. (${lastErr?.message || upstreamStatus})`
+    : (lastErr?.message || 'Rika could not reach AI provider right now. Please try again.')
   return {
     status,
     body: {
-      error: lastErr?.message || 'Rika could not reach AI provider right now. Please try again.',
+      error: errorMsg,
       quota,
     },
   }

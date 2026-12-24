@@ -328,6 +328,50 @@ try {
   })
   assert.equal(hugeKeyRes.status, 400, 'Oversized BYOK key header must be rejected')
 
+  // Scenario D2: Short, whitespace-containing, and unknown-provider BYOK headers rejected with 400
+  __resetRikaBurstLimiterForTests()
+  const shortKeyRes = await handleRikaRequest({
+    method: 'POST',
+    headers: { authorization: 'Bearer valid-jwt', 'x-rika-byok-key': 'short', 'x-rika-byok-provider': 'gemini' },
+    body: { messages: [{ role: 'user', content: 'Hi' }] },
+    env: { VITE_SUPABASE_URL: 'https://test.supabase.co', VITE_SUPABASE_ANON_KEY: 'anon' },
+  })
+  assert.equal(shortKeyRes.status, 400, 'Short non-empty BYOK key must return 400 instead of burning shared quota')
+
+  __resetRikaBurstLimiterForTests()
+  const wsKeyRes = await handleRikaRequest({
+    method: 'POST',
+    headers: { authorization: 'Bearer valid-jwt', 'x-rika-byok-key': 'bad key with spaces', 'x-rika-byok-provider': 'gemini' },
+    body: { messages: [{ role: 'user', content: 'Hi' }] },
+    env: { VITE_SUPABASE_URL: 'https://test.supabase.co', VITE_SUPABASE_ANON_KEY: 'anon' },
+  })
+  assert.equal(wsKeyRes.status, 400, 'BYOK key with whitespace must return 400')
+
+  __resetRikaBurstLimiterForTests()
+  const badProvRes = await handleRikaRequest({
+    method: 'POST',
+    headers: { authorization: 'Bearer valid-jwt', 'x-rika-byok-key': 'gsk_validlookingkey12345', 'x-rika-byok-provider': 'unknown-ai' },
+    body: { messages: [{ role: 'user', content: 'Hi' }] },
+    env: { VITE_SUPABASE_URL: 'https://test.supabase.co', VITE_SUPABASE_ANON_KEY: 'anon' },
+  })
+  assert.equal(badProvRes.status, 400, 'Unknown BYOK provider must return 400 instead of routing key to Gemini')
+
+  // Scenario D3: Invalid BYOK key returns upstream 401 with actionable message
+  __resetRikaBurstLimiterForTests()
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'user-123' }), { status: 200 })
+    return new Response(JSON.stringify({ error: { message: 'API key not valid' } }), { status: 401 })
+  }
+  const invalidByokRes = await handleRikaRequest({
+    method: 'POST',
+    headers: { authorization: 'Bearer valid-jwt', 'x-rika-byok-key': 'wrong-byok-key-12345', 'x-rika-byok-provider': 'groq' },
+    body: { messages: [{ role: 'user', content: 'Hi' }] },
+    env: { VITE_SUPABASE_URL: 'https://test.supabase.co', VITE_SUPABASE_ANON_KEY: 'anon' },
+  })
+  assert.equal(invalidByokRes.status, 401, 'Invalid BYOK key must return 401 instead of 502')
+  assert.ok(invalidByokRes.body.error.includes('Rika Settings'), 'Invalid BYOK error must point user to Rika Settings')
+
   // Scenario E: Secret key echoed inside upstream error message must be redacted
   __resetRikaBurstLimiterForTests()
   globalThis.fetch = async (url) => {
@@ -378,8 +422,9 @@ assert.ok(rikaTabSrc.includes('Rika Settings') && rikaTabSrc.includes('BYOK'), '
 assert.equal(settingsSrc.includes('BYOK'), false, 'Account SettingsModal must remain free of Rika BYOK controls')
 const rikaApiSrc = fs.readFileSync('api/rika.js', 'utf8')
 assert.ok(rikaApiSrc.includes('in Rika Settings.'), 'Quota/config errors must point to Rika Settings')
-assert.ok(rikaTabSrc.includes("trimmed.length < 10"), 'Rika Settings must validate short BYOK keys')
+assert.ok(rikaTabSrc.includes('validateRikaByokKey(byokDraftKey)'), 'Rika Settings must validate BYOK keys via validateRikaByokKey')
 const rikaLibSrc = fs.readFileSync('src/lib/rika.js', 'utf8')
+assert.ok(rikaLibSrc.includes('trimmed.length < 10') && rikaLibSrc.includes('MAX_BYOK_KEY_CHARS'), 'validateRikaByokKey must enforce min/max length')
 assert.ok(rikaLibSrc.includes('!Array.isArray(parsed)'), 'writeRikaCache must guard against null/array localStorage payloads')
 assert.ok(rikaTabSrc.includes('if (!el || !isActive) return') && rikaTabSrc.includes('min-h-[42px]'), 'Rika composer must guard scrollHeight while hidden and keep min-h-[42px]')
 assert.equal(rikaTabSrc.includes("e.key === 'Enter'"), false, 'Pressing Enter must insert newline, not submit Rika prompt')

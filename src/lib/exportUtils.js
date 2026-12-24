@@ -10,6 +10,7 @@ import { Capacitor } from '@capacitor/core'
 import { Share } from '@capacitor/share'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { CATEGORIES } from '../constants/categories.js'
+import { getSafeExternalLink } from './avatar.js'
 
 // Helper to sanitize filename
 export function getSanitizedFilename(name, ext) {
@@ -116,7 +117,7 @@ export function buildRecsPdfBinary({ userProfile, items = [] }) {
   const MARGIN_X = 40
   const MARGIN_BOTTOM = 35
 
-  const colWidths = [160, 95, 110, 150] // Title, Category, Source, Note
+  const colWidths = [155, 80, 140, 140] // Title, Category, Source, Note
   const colX = [
     MARGIN_X,
     MARGIN_X + colWidths[0],
@@ -124,27 +125,100 @@ export function buildRecsPdfBinary({ userProfile, items = [] }) {
     MARGIN_X + colWidths[0] + colWidths[1] + colWidths[2]
   ]
 
-  function escapePdf(str) {
+  function normalizePdfText(str) {
     if (!str) return ''
     return String(str)
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+      .replace(/[\u2013\u2014\u2015]/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000]/g, ' ')
+      .replace(/[^\x20-\x7E\n]/g, '?') // Strictly printable ASCII + newline for standard PDF fonts
+  }
+
+  function escapePdf(str) {
+    if (!str) return ''
+    return normalizePdfText(str)
+      .replace(/\n/g, ' ')
       .replace(/\\/g, '\\\\')
       .replace(/\(/g, '\\(')
       .replace(/\)/g, '\\)')
-      .replace(/[^\x20-\x7E]/g, '?') // Strictly printable ASCII for standard PDF fonts
   }
 
-  function truncate(str, maxLen) {
-    if (!str) return '-'
-    const s = String(str).trim()
-    return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s
+  function wrapTextToWidth(rawStr, maxWidth, fontSize, isBold = false) {
+    const cleaned = normalizePdfText(rawStr).trim()
+    if (!cleaned) return ['-']
+
+    const lines = []
+    const paragraphs = cleaned.split('\n')
+
+    for (const para of paragraphs) {
+      const trimmedPara = para.replace(/[ \t]+/g, ' ').trim()
+      if (!trimmedPara) {
+        if (lines.length > 0) lines.push('')
+        continue
+      }
+
+      const words = trimmedPara.split(' ')
+      let currentLine = ''
+
+      for (const word of words) {
+        const candidate = currentLine ? `${currentLine} ${word}` : word
+        if (estimateTextWidth(candidate, fontSize, isBold) <= maxWidth) {
+          currentLine = candidate
+          continue
+        }
+
+        if (currentLine) {
+          lines.push(currentLine)
+          currentLine = ''
+        }
+
+        // Break single long token (e.g. URL) by character width so nothing overflows or truncates
+        if (estimateTextWidth(word, fontSize, isBold) <= maxWidth) {
+          currentLine = word
+        } else {
+          let chunk = ''
+          for (let c = 0; c < word.length; c++) {
+            const ch = word[c]
+            const next = chunk + ch
+            if (chunk && estimateTextWidth(next, fontSize, isBold) > maxWidth) {
+              lines.push(chunk)
+              chunk = ch
+            } else {
+              chunk = next
+            }
+          }
+          currentLine = chunk
+        }
+      }
+
+      if (currentLine) {
+        lines.push(currentLine)
+      }
+    }
+
+    return lines.length > 0 ? lines : ['-']
   }
 
   const pages = []
+  const pageAnnotations = []
   let currentPage = []
+  let currentAnnots = []
   let currentY = PAGE_HEIGHT - 36
+
+  function escapePdfUri(uri) {
+    return String(uri || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)')
+      .replace(/[^\x20-\x7E]/g, '')
+  }
 
   function startPage(isFirst) {
     currentPage = []
+    currentAnnots = []
     currentY = PAGE_HEIGHT - 36
 
     if (isFirst) {
@@ -190,42 +264,93 @@ export function buildRecsPdfBinary({ userProfile, items = [] }) {
     currentY -= 4
 
     pages.push(currentPage)
+    pageAnnotations.push(currentAnnots)
   }
 
   startPage(true)
 
+  const COL_PAD_X = 8
+  const LINE_HEIGHT = 11
+  const ROW_TOP_PAD = 12
+  const ROW_BOTTOM_PAD = 7
+
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
-    const rowHeight = 22
+    const rawSource = getPlatformOrSource(item)
+    const safeSourceUrl = /^https?:\/\//i.test(String(rawSource || '').trim())
+      ? getSafeExternalLink(rawSource)
+      : null
+
+    let sourceDisplay = rawSource
+    if (safeSourceUrl) {
+      try {
+        sourceDisplay = new URL(safeSourceUrl).hostname.replace(/^www\./i, '')
+      } catch {
+        sourceDisplay = 'Link'
+      }
+    }
+
+    const titleLines = wrapTextToWidth(item.title || 'Untitled', colWidths[0] - COL_PAD_X, 8.5, true)
+    const catLines = wrapTextToWidth(getCategoryLabel(item.category, item.metadata?.custom_category), colWidths[1] - COL_PAD_X, 8, false)
+    const srcLines = wrapTextToWidth(sourceDisplay, colWidths[2] - COL_PAD_X, 8, false)
+    const noteLines = wrapTextToWidth(item.metadata?.note || '-', colWidths[3] - COL_PAD_X, 8, false)
+
+    const maxLines = Math.max(titleLines.length, catLines.length, srcLines.length, noteLines.length, 1)
+    const rowHeight = ROW_TOP_PAD + (maxLines - 1) * LINE_HEIGHT + ROW_BOTTOM_PAD
+
     if (currentY - rowHeight < MARGIN_BOTTOM) {
       startPage(false)
     }
 
-    currentY -= 14
-    const title = truncate(item.title || 'Untitled', 28)
-    const cat = truncate(getCategoryLabel(item.category, item.metadata?.custom_category), 16)
-    const src = truncate(getPlatformOrSource(item), 18)
-    const note = truncate(item.metadata?.note || '-', 26)
+    const firstBaselineY = currentY - ROW_TOP_PAD
 
-    currentPage.push(`BT /F2 8.5 Tf 0.08 0.08 0.12 rg ${colX[0]} ${currentY} Td (${escapePdf(title)}) Tj ET`)
-    currentPage.push(`BT /F1 8 Tf 0.35 0.35 0.40 rg ${colX[1]} ${currentY} Td (${escapePdf(cat)}) Tj ET`)
-    currentPage.push(`BT /F1 8 Tf 0.35 0.35 0.40 rg ${colX[2]} ${currentY} Td (${escapePdf(src)}) Tj ET`)
-    currentPage.push(`BT /F3 8 Tf 0.30 0.30 0.35 rg ${colX[3]} ${currentY} Td (${escapePdf(note)}) Tj ET`)
+    for (let l = 0; l < titleLines.length; l++) {
+      const y = (firstBaselineY - l * LINE_HEIGHT).toFixed(2)
+      currentPage.push(`BT /F2 8.5 Tf 0.08 0.08 0.12 rg ${colX[0]} ${y} Td (${escapePdf(titleLines[l])}) Tj ET`)
+    }
+    for (let l = 0; l < catLines.length; l++) {
+      const y = (firstBaselineY - l * LINE_HEIGHT).toFixed(2)
+      currentPage.push(`BT /F1 8 Tf 0.35 0.35 0.40 rg ${colX[1]} ${y} Td (${escapePdf(catLines[l])}) Tj ET`)
+    }
+    for (let l = 0; l < srcLines.length; l++) {
+      const baseline = firstBaselineY - l * LINE_HEIGHT
+      const y = baseline.toFixed(2)
+      currentPage.push(`BT /F1 8 Tf ${safeSourceUrl ? '0.15 0.35 0.72' : '0.35 0.35 0.40'} rg ${colX[2]} ${y} Td (${escapePdf(srcLines[l])}) Tj ET`)
+      if (safeSourceUrl) {
+        const lineWidth = Math.min(estimateTextWidth(srcLines[l], 8, false) + 2, colWidths[2] - COL_PAD_X)
+        currentAnnots.push({
+          rect: [
+            Number(colX[2].toFixed(2)),
+            Number((baseline - 2).toFixed(2)),
+            Number((colX[2] + lineWidth).toFixed(2)),
+            Number((baseline + 8.5).toFixed(2)),
+          ],
+          uri: safeSourceUrl,
+        })
+      }
+    }
+    for (let l = 0; l < noteLines.length; l++) {
+      const y = (firstBaselineY - l * LINE_HEIGHT).toFixed(2)
+      currentPage.push(`BT /F3 8 Tf 0.30 0.30 0.35 rg ${colX[3]} ${y} Td (${escapePdf(noteLines[l])}) Tj ET`)
+    }
 
-    currentY -= 6
+    currentY -= rowHeight
     // Row light divider
-    currentPage.push(`0.88 0.88 0.90 RG 0.5 w ${MARGIN_X} ${currentY} m ${PAGE_WIDTH - MARGIN_X} ${currentY} l S`)
+    currentPage.push(`0.88 0.88 0.90 RG 0.5 w ${MARGIN_X} ${currentY.toFixed(2)} m ${PAGE_WIDTH - MARGIN_X} ${currentY.toFixed(2)} l S`)
   }
 
   // Build PDF Objects (Footers completely removed as requested)
   const totalPages = pages.length
   const pageObjIds = []
   const contentObjIds = []
+  const annotObjIdsByPage = []
   let nextObjId = 6
 
   for (let p = 0; p < totalPages; p++) {
     pageObjIds.push(nextObjId++)
     contentObjIds.push(nextObjId++)
+    const annots = pageAnnotations[p] || []
+    annotObjIdsByPage.push(annots.map(() => nextObjId++))
   }
 
   const catalogObj = `1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj`
@@ -239,13 +364,24 @@ export function buildRecsPdfBinary({ userProfile, items = [] }) {
   for (let p = 0; p < totalPages; p++) {
     const pageId = pageObjIds[p]
     const contentId = contentObjIds[p]
+    const annots = pageAnnotations[p] || []
+    const annotIds = annotObjIdsByPage[p] || []
     const streamData = pages[p].join('\n')
     const streamLen = streamData.length
 
-    const pageDef = `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentId} 0 R >>\nendobj`
+    const annotsEntry = annotIds.length > 0 ? ` /Annots [${annotIds.map(id => `${id} 0 R`).join(' ')}]` : ''
+    const pageDef = `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentId} 0 R${annotsEntry} >>\nendobj`
     const contentDef = `${contentId} 0 obj\n<< /Length ${streamLen} >>\nstream\n${streamData}\nendstream\nendobj`
 
     bodyObjects.push(pageDef, contentDef)
+
+    for (let a = 0; a < annots.length; a++) {
+      const { rect, uri } = annots[a]
+      const annotId = annotIds[a]
+      bodyObjects.push(
+        `${annotId} 0 obj\n<< /Type /Annot /Subtype /Link /Rect [${rect.join(' ')}] /Border [0 0 0] /A << /S /URI /URI (${escapePdfUri(uri)}) >> >>\nendobj`
+      )
+    }
   }
 
   let pdfText = `%PDF-1.4\n%\xE2\xE3\xCF\xD3\n`

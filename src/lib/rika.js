@@ -381,6 +381,17 @@ export function saveRikaSpoilerPreference(enabled) {
   }
 }
 
+export const MAX_BYOK_KEY_CHARS = 256
+
+export function validateRikaByokKey(rawKey) {
+  const trimmed = String(rawKey || '').trim()
+  if (!trimmed) return { ok: true, key: '' }
+  if (trimmed.length < 10) return { ok: false, error: 'API key looks too short (min 10 characters).' }
+  if (trimmed.length > MAX_BYOK_KEY_CHARS) return { ok: false, error: `API key is too long (max ${MAX_BYOK_KEY_CHARS} characters).` }
+  if (!/^[\x21-\x7E]+$/.test(trimmed)) return { ok: false, error: 'API key contains invalid spaces, newlines, or non-ASCII characters.' }
+  return { ok: true, key: trimmed }
+}
+
 export function loadRikaByok() {
   const storage = getSafeStorage()
   if (!storage) return { provider: 'gemini', apiKey: '' }
@@ -488,9 +499,15 @@ export async function sendRikaMessage({
     'Content-Type': 'application/json',
     Authorization: `Bearer ${accessToken}`,
   }
-  if (byok?.apiKey && byok.apiKey.trim().length >= 10) {
-    headers['X-Rika-Byok-Key'] = byok.apiKey.trim()
-    headers['X-Rika-Byok-Provider'] = byok.provider || 'gemini'
+  if (byok?.apiKey && byok.apiKey.trim().length > 0) {
+    const check = validateRikaByokKey(byok.apiKey)
+    if (!check.ok) {
+      const err = new Error(check.error)
+      err.status = 400
+      throw err
+    }
+    headers['X-Rika-Byok-Key'] = check.key
+    headers['X-Rika-Byok-Provider'] = ['gemini', 'groq', 'openrouter'].includes(byok.provider) ? byok.provider : 'gemini'
   }
 
   const timeoutController = new AbortController()

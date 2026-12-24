@@ -45,6 +45,7 @@ import {
   loadRikaByok,
   saveRikaByok,
   clearRikaByok,
+  validateRikaByokKey,
   computeListSignature,
   buildRikaCacheKey,
   readRikaCache,
@@ -1420,7 +1421,10 @@ export default function RikaTab({
                 <select
                   id="rika-byok-provider"
                   value={byokDraftProvider}
-                  onChange={(e) => setByokDraftProvider(e.target.value)}
+                  onChange={(e) => {
+                    setByokDraftProvider(e.target.value)
+                    setByokStatus(null)
+                  }}
                   className="w-full bg-[#1A1A1A] border border-white/[0.1] px-3.5 py-2.5 text-xs text-white rounded-xl focus:outline-none focus:border-white/30"
                 >
                   <option value="gemini">Gemini (Google AI Studio)</option>
@@ -1465,6 +1469,7 @@ export default function RikaTab({
                     onClick={() => {
                       clearRikaByok()
                       setByok({ provider: 'gemini', apiKey: '' })
+                      setByokDraftProvider('gemini')
                       setByokDraftKey('')
                       setByokStatus({ type: 'ok', msg: 'Removed local BYOK key. Using shared free quota.' })
                     }}
@@ -1487,12 +1492,12 @@ export default function RikaTab({
                 <button
                   type="button"
                   onClick={() => {
-                    const trimmed = byokDraftKey.trim()
-                    if (trimmed && trimmed.length < 10) {
-                      setByokStatus({ type: 'error', msg: 'API key looks too short (min 10 characters).' })
+                    const check = validateRikaByokKey(byokDraftKey)
+                    if (!check.ok) {
+                      setByokStatus({ type: 'error', msg: check.error })
                       return
                     }
-                    saveRikaByok({ provider: byokDraftProvider, apiKey: trimmed })
+                    saveRikaByok({ provider: byokDraftProvider, apiKey: check.key })
                     const next = loadRikaByok()
                     setByok(next)
                     setByokStatus({
