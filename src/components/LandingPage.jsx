@@ -304,12 +304,11 @@ export default function LandingPage({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
             <div className="lg:col-span-6 space-y-6 text-left">
               <h1 className="font-display font-medium text-4xl sm:text-6xl md:text-7xl tracking-[-0.04em] text-white leading-[1.04]">
-                Built for people who care about{" "}
-                <span className="text-zinc-500 font-normal">taste.</span>
+                Built for people who care about taste.
               </h1>
 
               <p className="text-zinc-400 text-base sm:text-lg max-w-xl leading-relaxed">
-                Life's too short for mid consumption. So, are you ready to find
+                Life's too short for mid content. Are you ready to find
                 your next favorite thing?
               </p>
 
@@ -511,7 +510,7 @@ export default function LandingPage({
             <span className="font-display font-bold text-white tracking-tight flex items-center">
               <span>recumend</span>
               <span className="bg-zinc-400 w-1 h-1 rounded-full mx-2"></span>
-              <span className="font-thin">taste matters</span>
+              <span className="font-thin text-zinc-400">taste matters</span>
             </span>
           </div>
 
